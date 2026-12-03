@@ -627,7 +627,9 @@ function nomePeca(id){
   if(/^oc-/.test(id || "")){
     var oc = (CONSULTA && CONSULTA.envio && CONSULTA.envio.oc) || {}, x = oc[id];
     if(!x && oc.length) x = oc.filter(function(o){ return o && o.id === id; })[0];
-    if(x) return "Ocorrência nº " + x.n + (x.txt ? " · " + String(x.txt).slice(0, 60) : "");
+    /* texto puro: quem mostra em HTML tem que passar por esc() (avaliação do Codex, 03/12) */
+    if(x && x.apagada) return "Ocorrência" + (x.n != null ? " nº " + x.n : "") + " (apagada)";
+    if(x) return "Ocorrência" + (x.n != null ? " nº " + x.n : "") + (x.txt ? " · " + String(x.txt).slice(0, 60) : "");
     return "Ocorrência";
   }
   return String(id || "sem peça").replace(/^peca-/, "");
@@ -635,14 +637,16 @@ function nomePeca(id){
 /* 03/12/2026 (Gustavo): na consulta da planta que pinta a ocorrência com ANTES+DEPOIS de verde (Sumaré), a casca
    pinta igual com as fotos SINCRONIZADAS (o banco da planta na consulta é vazio). Só CSS dentro do iframe da consulta. */
 function pintarOcsConsulta(){
-  if(!CONSULTA || !CONSULTA.verdeOc || !OBRA) return;
+  if(!CONSULTA || !CONSULTA.verdeOc || !OBRA || typeof Nucleo.ocsComPar !== "function") return;   /* núcleo de versão antiga no cache: não pinta */
   var c = CONSULTA;
   Nucleo.fotosSincronizadas(OBRA.id).then(function(s){
     if(CONSULTA !== c) return;
     var d = null; try{ d = $("planta").contentDocument; }catch(e){}
     if(!d || !d.head) return;
     var st = d.getElementById("consulta-oc-verde") || d.createElement("style"); st.id = "consulta-oc-verde";
-    st.textContent = Nucleo.ocsComPar(s.fotos).map(function(k){ return '.oc[data-oc="' + k.replace(/["\\]/g, "") + '"] circle{fill:#0f7b34!important}'; }).join("\n");
+    /* id escapado (não removido): aspas ou barra no id não podem virar o id de outro ponto (avaliação do Codex) */
+    var cssStr = function(k){ return window.CSS && CSS.escape ? CSS.escape(String(k)) : String(k).replace(/[^a-zA-Z0-9_-]/g, function(c){ return "\\" + c.charCodeAt(0).toString(16) + " "; }); };
+    st.textContent = Nucleo.ocsComPar(s.fotos).map(function(k){ return '.oc[data-oc="' + cssStr(k) + '"] circle{fill:#0f7b34!important}'; }).join("\n");
     if(!st.parentNode) d.head.appendChild(st);
   });
 }
@@ -711,7 +715,7 @@ function abrirGaleria(pecaId){
       var u = URL.createObjectURL(f.blob); GALERIA_URLS.push(u);
       var fig = document.createElement("figure"), im = document.createElement("img"), cap = document.createElement("figcaption");
       im.src = u; im.alt = nomePeca(f.peca) + " " + (f.alvo || ""); im.loading = "lazy";
-      var eoc = f.alvo === "oc" ? Nucleo.etapaDaFotoOc(f) : null;   /* 03/12: ocorrência diz antes/depois pelo nome da foto */
+      var eoc = f.alvo === "oc" && typeof Nucleo.etapaDaFotoOc === "function" ? Nucleo.etapaDaFotoOc(f) : null;   /* 03/12: ocorrência diz antes/depois pelo nome da foto */
       cap.textContent = (f.alvo === "ini" ? "antes" : f.alvo === "fim" ? "depois" : eoc ? eoc.toLowerCase() : f.alvo === "oc" ? "ocorrência" : (f.alvo || "")) + (f.quando ? " · " + dataHora(f.quando) : "");
       fig.append(im, cap); fig.onclick = function(){ $("foto-grande-img").src = u; $("foto-grande-txt").textContent = nomePeca(f.peca) + " · " + cap.textContent; $("foto-grande").hidden = false; };
       G.appendChild(fig);
@@ -724,7 +728,7 @@ Nucleo._avisoConsulta = function(pecaId){
     var o = OBRA;
     Nucleo.fotosSincronizadas(o.id).then(function(s){
       if(s.fotos.some(function(f){ return f.peca === pecaId; })){ abrirGaleria(pecaId); return; }
-      aviso(s.fotos.length ? "Só consulta · " + (/^oc-/.test(pecaId) ? nomePeca(pecaId) + " não tem foto" : "esta peça não tem foto") + " nos envios sincronizados."
+      aviso(s.fotos.length ? "Só consulta · " + (/^oc-/.test(pecaId) ? esc(nomePeca(pecaId)) + " não tem foto" : "esta peça não tem foto") + " nos envios sincronizados."
                            : "Só consulta · para ver as fotos, toque em <b>Sincronizar fotos</b> lá em cima.", "");
       avisoSome(4500);
     });
