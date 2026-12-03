@@ -758,6 +758,9 @@ function abrirObra(o, opc){
       : Promise.resolve(null);
     herdar.then(function(h){
     if(OBRA !== sessao) return;
+    /* 03/12/2026: o progresso da herança ("Trazendo o que já foi feito…") troca para a tela de mensagem; sem voltar
+       aqui a planta carregava escondida e a tela ficava parada em "Abrindo…" (achado no laboratório da Farroupilha) */
+    tela(null);
     if(h && h.herdou) registro("herança " + o.id + ": " + h.pecas + " peça(s), " + h.ocs + " ocorrência(s), " + h.fotos + " foto(s) de " + (h.de || "?") + " (" + h.arquivo + ")");
     Nucleo.nomeDoLiderNaPlanta(o, perfil(), ctxObras(), PLANTA_INFO);
     faixaEnvio();

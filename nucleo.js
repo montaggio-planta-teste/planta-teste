@@ -971,6 +971,27 @@ function herdarObra(o, info, deps, aoProgresso){
           localStorage.setItem(info.chave, JSON.stringify(d));
           localStorage.setItem(info.chave + ":oc", JSON.stringify(jo.oc));
           localStorage.setItem(info.chave + ":herdado", JSON.stringify(h));
+          /* 03/12/2026 (teste do Gustavo, Farroupilha): no aparelho VAZIO tudo o que veio JÁ está no SharePoint (é o
+             envio do líder anterior). Sem isto a planta mostrava "6 peça(s) e 4 ocorrência(s) depois do último envio" e a
+             casca "Não enviado", mandando o líder novo reenviar o que o anterior já enviou. A planta conta o "depois do
+             último envio" pela lista CHAVE+":envios" (hora deste aparelho: o que ele marcar depois conta como novo) e a
+             casca pelo "confirmado" (conteúdo = reg+oc herdados, data = a do envio no SharePoint). Quando o aparelho já
+             tinha dados ("juntou"), nada muda: o que era dele continua pendente até ele enviar. */
+          if(!temDados){
+            var lst = []; try{ lst = JSON.parse(localStorage.getItem(info.chave + ":envios") || "[]") || []; }catch(e){ lst = []; }
+            /* hora do envio = a da exportação do líder anterior (o que ele marcou é do mesmo relógio, sempre antes dela); se
+               o relógio dele estava adiantado, vale a deste aparelho, para nada marcado aqui depois sumir do "pendente" */
+            var emEnv = (env.exportadoEm && String(env.exportadoEm) < agora) ? String(env.exportadoEm) : agora;
+            lst.push({ em: emEnv, json: null, fotos: 0, herdado: true, de: env.lider || null, arquivo: env.arquivo });
+            localStorage.setItem(info.chave + ":envios", JSON.stringify(lst.slice(-30)));
+            var partes = env.partes || null, rec = []; for(var k = 1; k <= (partes || 0); k++) rec.push(k);
+            var s = estadoGuardado(o.id);
+            s.confirmado = { em: env.confirmadoEm || agora, arquivos: env.arquivos || [env.arquivo], parte: env.parte || null, partes: partes,
+                             recebidas: rec, exportadoEm: env.exportadoEm || null, completo: true, dados: resumoDados(d.reg, jo.oc),
+                             herdado: { de: env.lider || null, autor: env.autor || null } };
+            s.pendentes = {}; delete s.pendente; delete s.alteracao; delete s.lote;
+            guardarEstado(o.id, s);
+          }
           return { herdou: true, modo: h.modo, de: h.de, autor: h.autor, arquivo: h.arquivo, pecas: h.pecas, ocs: h.ocs, fotos: nf };
         });
       });
