@@ -717,8 +717,14 @@ function htmlDeConsulta(html, envio){
     + "window.PLANTA_CONSULTA=true;"
     + "Object.defineProperty(navigator,'share',{configurable:true,value:function(){return Promise.reject(new DOMException('Só consulta','AbortError'));}});"
     + "Object.defineProperty(navigator,'canShare',{configurable:true,value:function(){return false;}});"
-    + "document.addEventListener('click',function(e){var t=e.target&&e.target.closest&&e.target.closest('g.peca,#b-enviar,#faixa-fotos,#b-oc,#b-dados,#p-oc,#p-desfazer,#o-nova,#o-foto-bt,#env-abrir,#env-so-fotos,#env-fila-bt,[data-foto],.b-foto,input[type=file]');"
-    + "if(t){e.stopPropagation();e.preventDefault();try{parent.Nucleo&&parent.Nucleo._avisoConsulta&&parent.Nucleo._avisoConsulta(t.matches&&t.matches('g.peca')?t.id:null);}catch(_){}}},true);"
+    /* 03/12/2026 (Gustavo): na consulta, o ponto da ocorrência (g.oc) e a escolha na lista "Qual peça ou ocorrência?"
+       (1.05+, pontos amontoados) também abrem as fotos na galeria da casca, em vez da ficha da planta (que não tem foto) */
+    + "document.addEventListener('click',function(e){var t=e.target&&e.target.closest&&e.target.closest('g.peca,g.oc[data-oc],#escolha [data-oc],#escolha [data-id],#b-enviar,#faixa-fotos,#b-oc,#b-dados,#p-oc,#p-desfazer,#o-nova,#o-foto-bt,#env-abrir,#env-so-fotos,#env-fila-bt,[data-foto],.b-foto,input[type=file]');"
+    + "if(t){e.stopPropagation();e.preventDefault();"
+    + "var es=document.getElementById('escolha'),fx=es&&es.contains(t)&&es.querySelector('.esc-top button');"
+    + "var id=t.getAttribute('data-oc')||(es&&es.contains(t)?t.getAttribute('data-id'):null)||(t.matches&&t.matches('g.peca')?t.id:null);"
+    + "if(fx)setTimeout(function(){fx.click();},0);"
+    + "try{parent.Nucleo&&parent.Nucleo._avisoConsulta&&parent.Nucleo._avisoConsulta(id);}catch(_){}}},true);"
     + "}catch(e){}})();<\/script>"
     + "<style>#b-enviar,#faixa-fotos,#faixa-par,#f-env,#b-oc,#b-dados,#p-oc,#p-desfazer,#o-nova,#o-foto-bt,.b-foto,input[type=file]{display:none!important}</style>";   /* #faixa-par: na consulta as fotos não ficam na planta, a conta dela sairia errada (ensaio 19/11) */
   var i = h.search(/<head[^>]*>/i), fim = i < 0 ? 0 : i + h.match(/<head[^>]*>/i)[0].length;
@@ -839,6 +845,15 @@ function apagarFotosSincronizadas(obraIds){
   }).catch(function(){ return 0; });
 }
 /* -> Promise<{fotos:[...com blob], envios:[...], ultimoEnvio, autor, sincronizadoEm}> */
+/* 03/12/2026: foto de ocorrência é ANTES ou DEPOIS pelo nome (_OC-ANTES_, _EXTRA-DEPOIS_ …); null se não diz */
+function etapaDaFotoOc(f){ var m = /_(?:EXTRA|OC)-(ANTES|DEPOIS)_/.exec((f && f.nome) || ""); return m ? m[1] : null; }
+/* ocorrências ("oc-…") que têm ANTES e DEPOIS entre as fotos sincronizadas */
+function ocsComPar(fotos){
+  var x = {}, out = [];
+  (fotos || []).forEach(function(f){ var e = f.alvo === "oc" && etapaDaFotoOc(f); if(!e) return; (x[f.peca] = x[f.peca] || {})[e] = 1; });
+  for(var k in x) if(x.hasOwnProperty(k) && x[k].ANTES && x[k].DEPOIS) out.push(k);
+  return out.sort();
+}
 function fotosSincronizadas(obraId){
   return abrirBancoFotos().then(function(db){
     return Promise.all([todosDaObra(db, "fotos", obraId), todosDaObra(db, "envios", obraId)]).then(function(x){
@@ -923,7 +938,9 @@ function herdarObra(o, info, deps, aoProgresso){
     if(fotosJa === null) return { herdou: false, motivo: "não deu para ler as fotos do aparelho" };
     var temDados = !!((est && est.marcadas) || (fotosJa && fotosJa.length));
     var jaJuntado = null; try{ jaJuntado = JSON.parse(localStorage.getItem(info.chave + ":herdado") || "null"); }catch(e){}
-    return ultimoEnvioConfirmado(o, deps).then(function(env){
+    /* 30/11/2026: quem JÁ tem dados no aparelho (líder trabalhando) não recebe o aviso vermelho "Não marque nada" se a
+       rede falhar aqui: só não junta agora e tenta de novo na próxima abertura. O aviso fica para o aparelho vazio. */
+    var tentativa = ultimoEnvioConfirmado(o, deps).then(function(env){
       if(!env.achou) return { herdou: false, motivo: env.motivo || "nenhum envio" };
       if(temDados){
         if(mesmaPessoa(env, deps.eu)) return { herdou: false, motivo: "o último envio é deste líder" };
@@ -958,6 +975,7 @@ function herdarObra(o, info, deps, aoProgresso){
         });
       });
     });
+    return temDados ? tentativa.catch(function(e){ return { herdou: false, motivo: "aparelho já tem dados; não juntou agora (" + (e && e.message || e) + ")" }; }) : tentativa;
   });
 }
 
@@ -1086,7 +1104,7 @@ window.Nucleo = {
   versao: "0.3-lab",
   carregarAcessos: carregarAcessos, carregarEditores: carregarEditores,
   perfilDaConta: perfilDaConta, listasDaConta: listasDaConta, editorDaObra: editorDaObra,
-  identidadeDaPlanta: identidadeDaPlanta, arquivamentoAtivo: function(){ return ARQUIVAMENTO_ATIVO; }, prazoArquivo: prazoArquivo, adiarArquivo: adiarArquivo, provarArquivamento: provarArquivamento, arquivarObra: arquivarObra, obrasParaArquivar: obrasParaArquivar, temNoAparelho: temNoAparelho, htmlDeSimulacao: htmlDeSimulacao, carregarAjustes: carregarAjustes, novoAjuste: novoAjuste, pastaHistorico: pastaHistorico, historicoDosLideres: historicoDosLideres, pendenciaDoAparelho: pendenciaDoAparelho, lembrarPlanta: lembrarPlanta, temPendencia: temPendencia, parteDoNome: parteDoNome, apagarFotosSincronizadas: apagarFotosSincronizadas, nomeDoLiderNaPlanta: nomeDoLiderNaPlanta, herdarObra: herdarObra, planoDeSincronia: planoDeSincronia, sincronizarFotos: sincronizarFotos, fotosSincronizadas: fotosSincronizadas,   carregarTrocas: carregarTrocas, pastaTrocas: pastaTrocas, novaTroca: novaTroca, podeAssumir: podeAssumir, podeMarcar: podeMarcar, resolverNome: resolverNome,
+  identidadeDaPlanta: identidadeDaPlanta, arquivamentoAtivo: function(){ return ARQUIVAMENTO_ATIVO; }, prazoArquivo: prazoArquivo, adiarArquivo: adiarArquivo, provarArquivamento: provarArquivamento, arquivarObra: arquivarObra, obrasParaArquivar: obrasParaArquivar, temNoAparelho: temNoAparelho, htmlDeSimulacao: htmlDeSimulacao, carregarAjustes: carregarAjustes, novoAjuste: novoAjuste, pastaHistorico: pastaHistorico, historicoDosLideres: historicoDosLideres, pendenciaDoAparelho: pendenciaDoAparelho, lembrarPlanta: lembrarPlanta, temPendencia: temPendencia, parteDoNome: parteDoNome, apagarFotosSincronizadas: apagarFotosSincronizadas, nomeDoLiderNaPlanta: nomeDoLiderNaPlanta, herdarObra: herdarObra, planoDeSincronia: planoDeSincronia, sincronizarFotos: sincronizarFotos, fotosSincronizadas: fotosSincronizadas, etapaDaFotoOc: etapaDaFotoOc, ocsComPar: ocsComPar,   carregarTrocas: carregarTrocas, pastaTrocas: pastaTrocas, novaTroca: novaTroca, podeAssumir: podeAssumir, podeMarcar: podeMarcar, resolverNome: resolverNome,
   modoDaObra: modoDaObra, formatoDaPlanta: formatoDaPlanta,
   envioComecou: envioComecou, envioTerminou: envioTerminou, observar: observar, estadoEnvio: estadoEnvio,
   infoDaPlanta: infoDaPlanta, lerEstadoPlanta: lerEstadoPlanta,
