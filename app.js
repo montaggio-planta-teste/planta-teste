@@ -47,6 +47,38 @@ function mensagem(tit, txt, tentar, acao){
 (function(){ var h = location.hash;
   if(/teste/.test(h)) gravar("manifesto", "teste"); else if(/producao/.test(h)) gravar("manifesto", "producao"); })();
 var MODO = "teste";   /* SITE DE TESTE: sempre teste */
+/* ---- SITE DE TESTE: escolher o papel (ADM ou Líder) nesta conta (Gustavo, 10/12/2026). Não existe na produção. ---- */
+function acessosDoTeste(a){
+  var esc = ler("papelTeste", ""), c = conta();
+  if(!a || (esc !== "adm" && esc !== "lider") || !c || !c.username) return a;
+  var x = JSON.parse(JSON.stringify(a)), em = String(c.username).toLowerCase(), fora = function(l){ return (l || []).filter(function(p){ return String(p.email || "").toLowerCase() !== em; }); };
+  x.adms = fora(x.adms); x.lideres = fora(x.lideres);
+  (esc === "adm" ? x.adms : x.lideres).push({ nome: c.name || c.username, email: c.username, obs: "papel escolhido no site de teste" });
+  return x;
+}
+function seletorPapelTeste(L, m){
+  if(!EXTRAS.acessosArquivo || !conta()) return;
+  var nomeP = function(p){ return p === "adm" ? "ADM" : p === "lider" ? "Líder" : p === "visualizador" ? "só consulta" : (p || "?"); };
+  var doArquivo = Nucleo.perfilDaConta(conta(), EXTRAS.acessosArquivo, EXTRAS.origemAcessos).papel, agora = perfilReal().papel, esc = ler("papelTeste", "");
+  var cx = document.createElement("div"); cx.id = "papel-teste";
+  cx.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 8px;padding:8px 10px;border:2px solid #b8741a;border-radius:10px;background:rgba(184,116,26,.14);color:#f3e2c4;font-size:15px";
+  var tx = document.createElement("span"); tx.innerHTML = "Papel neste teste: <b id=\"papel-teste-atual\"></b>";
+  tx.querySelector("b").textContent = nomeP(agora) + (esc ? " (escolhido aqui)" : " (da lista de acessos)");
+  var sel = document.createElement("select"); sel.id = "papel-teste-sel"; sel.style.cssText = "font-size:15px;padding:4px";
+  [["", "Como está na lista (" + nomeP(doArquivo) + ")"], ["adm", "ADM"], ["lider", "Líder"]].forEach(function(o){
+    var op = document.createElement("option"); op.value = o[0]; op.textContent = o[1]; if(o[0] === esc) op.selected = true; sel.appendChild(op); });
+  sel.onchange = function(){
+    gravar("papelTeste", sel.value); VISAO = null;
+    EXTRAS.acessos = acessosDoTeste(EXTRAS.acessosArquivo);
+    registro("site de teste: papel " + (sel.value || "da lista"));
+    mostrarObras(m);
+  };
+  var dica = document.createElement("small"); dica.style.cssText = "flex-basis:100%;color:#d9c7a6";
+  dica.textContent = "Só no site de teste. Muda o papel desta conta neste aparelho; não apaga marcações nem fotos e não muda o acessos.json.";
+  cx.append(tx, sel, dica); L.appendChild(cx);
+  $("quem").textContent += " · papel no teste: " + nomeP(agora);
+}
+
 $("versao").textContent = $("versao2").textContent = "versão " + VERSAO + (MODO === "teste" ? " · MODO TESTE" : "");
 
 /* ------------------------------------------------ login */
@@ -118,7 +150,7 @@ var EXTRAS = { acessos: null, editores: null, trocas: [], ajustes: [], origemAce
 function baixarUrl(url){ return fetch(url).then(function(r){ if(!r.ok) throw new Error("download " + r.status); return r.text(); }); }
 function carregarExtras(){
   return Promise.all([Nucleo.carregarAcessos(baixarTexto, MANIFESTOS[MODO]), Nucleo.carregarEditores(baixarTexto, MANIFESTOS[MODO])])
-    .then(function(x){ EXTRAS.acessos = x[0].dados; EXTRAS.origemAcessos = x[0].origem; EXTRAS.editores = x[1].dados;
+    .then(function(x){ EXTRAS.acessosArquivo = x[0].dados; EXTRAS.acessos = acessosDoTeste(x[0].dados); EXTRAS.origemAcessos = x[0].origem; EXTRAS.editores = x[1].dados;
       return Promise.all([Nucleo.carregarTrocas(listarPasta, MANIFESTOS[MODO]), Nucleo.carregarAjustes(listarPasta, baixarUrl, MANIFESTOS[MODO])]).then(function(y){
         var tr = y[0]; EXTRAS.trocas = tr.dados || []; EXTRAS.ajustes = y[1].dados || [];
         registro("extras: acessos " + x[0].origem + ", editores " + x[1].origem + ", trocas " + tr.origem + " (" + EXTRAS.trocas.length + "), histórico " + y[1].origem + " (" + EXTRAS.ajustes.length + ")"); return EXTRAS; }); })
@@ -163,7 +195,7 @@ function mostrarObras(m){
   tela("t-obras");
   var p = perfil(), real = perfilReal(), L = $("lista-obras"), P = $("lista-perfil");
   $("quem").textContent = p.simulado ? "Conta de " + real.nome + " · vendo como " + p.nome : (p.nome ? "Conta de " + p.nome : "");
-  L.replaceChildren(); P.replaceChildren();
+  L.replaceChildren(); P.replaceChildren(); seletorPapelTeste(L, m);
   if(real.adm && MODO === "teste" && EXTRAS.acessos){
     var caixa = document.createElement("label"); caixa.className = "ver-como";
     caixa.append("Ver como: ");
