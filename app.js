@@ -632,7 +632,19 @@ function nomePeca(id){
     if(x) return "Ocorrência" + (x.n != null ? " nº " + x.n : "") + (x.txt ? " · " + String(x.txt).slice(0, 60) : "");
     return "Ocorrência";
   }
+  var mg = /^grupo-G0*(\d+)$/i.exec(id || ""); if(mg) return "Grupo " + mg[1];   /* 10/12: foto em grupo (1.06) */
   return String(id || "sem peça").replace(/^peca-/, "");
+}
+/* 10/12/2026 (Gustavo, ADM): foto em grupo da 1.06 aparece em CADA peça do grupo, dizendo de qual grupo é e quais peças
+   ela mostra. Núcleo antigo no cache (sem pecasDaFoto): fica como antes (só pelo campo peca). */
+function gruposConsulta(){ return (CONSULTA && CONSULTA.envio && CONSULTA.envio.grupos) || null; }
+function grupoDaFotoC(f){ return typeof Nucleo.grupoDaFoto === "function" ? Nucleo.grupoDaFoto(f) : null; }
+function pecasDaFotoC(f){ return typeof Nucleo.pecasDaFoto === "function" ? Nucleo.pecasDaFoto(f, gruposConsulta()) : [f.peca]; }
+function fotoDaPeca(f, pecaId){ return f.peca === pecaId || pecasDaFotoC(f).indexOf(pecaId) >= 0; }
+function rotGrupo(f){
+  var g = grupoDaFotoC(f); if(!g) return null;
+  var ps = pecasDaFotoC(f), n = String(+g.slice(1));
+  return "Foto em grupo " + n + (ps.length ? " · " + ps.length + " peças: " + ps.map(nomePeca).join(", ") : " · peças não informadas no envio");
 }
 /* 03/12/2026 (Gustavo): na consulta da planta que pinta a ocorrência com ANTES+DEPOIS de verde (Sumaré), a casca
    pinta igual com as fotos SINCRONIZADAS (o banco da planta na consulta é vazio). Só CSS dentro do iframe da consulta. */
@@ -707,17 +719,21 @@ function abrirGaleria(pecaId){
     $("gal-info").textContent = info;
     $("gal-todas").hidden = !pecaId;
     var G = $("gal-grade"); G.replaceChildren();
-    var lista = pecaId ? s.fotos.filter(function(f){ return f.peca === pecaId; }) : s.fotos;
+    var lista = pecaId ? s.fotos.filter(function(f){ return fotoDaPeca(f, pecaId); }) : s.fotos;
+    /* na peça: primeiro as fotos dela, depois as do grupo (10/12) */
+    if(pecaId) lista = lista.filter(function(f){ return !grupoDaFotoC(f); }).concat(lista.filter(function(f){ return !!grupoDaFotoC(f); }));
     if(pecaId && !lista.length){ var v = document.createElement("p"); v.className = "vazio"; v.textContent = (/^oc-/.test(pecaId) ? "Esta ocorrência" : "Esta peça") + " não tem foto nos envios sincronizados."; G.appendChild(v); }
     var atual = null;
     lista.forEach(function(f){
-      if(f.peca !== atual){ atual = f.peca; var h = document.createElement("h3"); h.textContent = nomePeca(f.peca); G.appendChild(h); }
+      var rg = rotGrupo(f), cab = rg ? "grupo|" + grupoDaFotoC(f) : f.peca;
+      if(cab !== atual){ atual = cab; var h = document.createElement("h3"); h.textContent = rg || nomePeca(f.peca); G.appendChild(h); }
       var u = URL.createObjectURL(f.blob); GALERIA_URLS.push(u);
       var fig = document.createElement("figure"), im = document.createElement("img"), cap = document.createElement("figcaption");
-      im.src = u; im.alt = nomePeca(f.peca) + " " + (f.alvo || ""); im.loading = "lazy";
+      im.src = u; im.alt = (rg || nomePeca(f.peca)) + " " + (f.alvo || ""); im.loading = "lazy";
       var eoc = f.alvo === "oc" && typeof Nucleo.etapaDaFotoOc === "function" ? Nucleo.etapaDaFotoOc(f) : null;   /* 03/12: ocorrência diz antes/depois pelo nome da foto */
-      cap.textContent = (f.alvo === "ini" ? "antes" : f.alvo === "fim" ? "depois" : eoc ? eoc.toLowerCase() : f.alvo === "oc" ? "ocorrência" : (f.alvo || "")) + (f.quando ? " · " + dataHora(f.quando) : "");
-      fig.append(im, cap); fig.onclick = function(){ $("foto-grande-img").src = u; $("foto-grande-txt").textContent = nomePeca(f.peca) + " · " + cap.textContent; $("foto-grande").hidden = false; };
+      cap.textContent = (f.alvo === "ini" ? "antes" : f.alvo === "fim" ? "depois" : eoc ? eoc.toLowerCase() : f.alvo === "oc" ? "ocorrência" : (f.alvo || ""))
+        + (rg ? " · foto do grupo " + String(+grupoDaFotoC(f).slice(1)) : "") + (f.quando ? " · " + dataHora(f.quando) : "");
+      fig.append(im, cap); fig.onclick = function(){ $("foto-grande-img").src = u; $("foto-grande-txt").textContent = (rg || nomePeca(f.peca)) + " · " + cap.textContent; $("foto-grande").hidden = false; };
       G.appendChild(fig);
     });
     $("galeria").hidden = false;
@@ -727,7 +743,7 @@ Nucleo._avisoConsulta = function(pecaId){
   if(pecaId && OBRA){
     var o = OBRA;
     Nucleo.fotosSincronizadas(o.id).then(function(s){
-      if(s.fotos.some(function(f){ return f.peca === pecaId; })){ abrirGaleria(pecaId); return; }
+      if(s.fotos.some(function(f){ return fotoDaPeca(f, pecaId); })){ abrirGaleria(pecaId); return; }
       aviso(s.fotos.length ? "Só consulta · " + (/^oc-/.test(pecaId) ? esc(nomePeca(pecaId)) + " não tem foto" : "esta peça não tem foto") + " nos envios sincronizados."
                            : "Só consulta · para ver as fotos, toque em <b>Sincronizar fotos</b> lá em cima.", "");
       avisoSome(4500);

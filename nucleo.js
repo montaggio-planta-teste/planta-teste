@@ -610,7 +610,8 @@ function lerCabeca(texto){
            obra: valorJSON(texto, "obra") || null, projeto: valorJSON(texto, "projeto") || null,
            exportadoEm: valorJSON(texto, "exportadoEm") || null, lider: valorJSON(texto, "lider") || null,
            parte: valorJSON(texto, "parte") || null, partes: valorJSON(texto, "partes") || null,
-           reg: valorJSON(texto, "reg"), oc: valorJSON(texto, "oc") };
+           reg: valorJSON(texto, "reg"), oc: valorJSON(texto, "oc"),
+           grupos: valorJSON(texto, "grupos"), gruposExcluidos: valorJSON(texto, "gruposExcluidos") };   /* 10/12/2026: foto em grupo (1.06) — vêm antes das fotos no pacote */
 }
 /* lote de um arquivo de envio = o nome sem "_parteXdeN", sem "_Nfotos" e sem o "-2" de nome repetido.
    As partes de um mesmo ENVIAR têm o mesmo carimbo no nome (a planta monta todas com o mesmo "agora"). */
@@ -689,6 +690,8 @@ function ultimoEnvioConfirmado(o, deps){
                        autor: autor.displayName || null, autorEmail: autor.email || null,
                        lider: c1.lider, exportadoEm: c1.exportadoEm, formato: c1.formato, versao: c1.versao,
                        parte: partes > 1 ? partes : null, partes: partes > 1 ? partes : null, reg: c1.reg, oc: c1.oc || [],
+                       grupos: (c1.grupos && typeof c1.grupos === "object" && !Array.isArray(c1.grupos)) ? c1.grupos : null,
+                       gruposExcluidos: (c1.gruposExcluidos && typeof c1.gruposExcluidos === "object" && !Array.isArray(c1.gruposExcluidos)) ? c1.gruposExcluidos : null,
                        incompletoMaisNovo: incompletoMaisNovo, ignorados: ignorados };
             });
           });
@@ -808,10 +811,16 @@ function sincronizarFotos(o, plano, deps, aoProgresso){
         return deps.baixarTudo(item.url).then(function(t){
           if(parou()) return;
           var d = JSON.parse(t), autor = (item.createdBy && item.createdBy.user) || {};
+          /* 10/12/2026 (Gustavo, ADM): foto em grupo (1.06) guarda o grupo e as peças dela, para a consulta mostrar a
+             foto em CADA peça do grupo. A lista da própria foto vale mais; senão a do fotosArquivos; senão grupos[G]. */
+          var faPorNome = {}; (d.fotosArquivos || []).forEach(function(a){ if(a && a.nome) faPorNome[String(a.nome).replace(/\.jpe?g$/i, "")] = a; });
           var fotos = (d.fotos || []).filter(function(f){ return f && f.dados; }).map(function(f){
-            return { chave: o.id + "|" + (f.nome || item.name + "#" + Math.random()), obra: o.id, nome: f.nome || null,
+            var r = { chave: o.id + "|" + (f.nome || item.name + "#" + Math.random()), obra: o.id, nome: f.nome || null,
                      peca: f.peca || null, alvo: f.alvo || null, quando: f.quando || null, bytes: f.bytes || null,
                      arquivo: item.name, blob: base64ParaBlob(f.dados) };
+            var a = faPorNome[String(f.nome || "").replace(/\.jpe?g$/i, "")] || {}, g = grupoDaFoto(f) || grupoDaFoto(a);
+            if(g){ r.grupo = g; var ps = pecasDaFoto({ grupo: g, pecas: f.pecas || a.pecas, peca: a.peca || f.peca }, d.grupos); if(ps.length) r.pecas = ps; }
+            return r;
           });
           return gravarNoBanco(db, fotos, { chave: o.id + "|" + item.name, obra: o.id, arquivo: item.name, tamanho: item.size, eTag: item.eTag || null,
                                             em: item.createdDateTime || null, autor: autor.displayName || null,
@@ -847,6 +856,25 @@ function apagarFotosSincronizadas(obraIds){
 /* -> Promise<{fotos:[...com blob], envios:[...], ultimoEnvio, autor, sincronizadoEm}> */
 /* 03/12/2026: foto de ocorrência é ANTES ou DEPOIS pelo nome (_OC-ANTES_, _EXTRA-DEPOIS_ …); null se não diz */
 function etapaDaFotoOc(f){ var m = /_(?:EXTRA|OC)-(ANTES|DEPOIS)_/.exec((f && f.nome) || ""); return m ? m[1] : null; }
+/* 10/12/2026 (Gustavo, ADM: "não consigo ver as fotos do grupo nem saber de qual peça é"): foto em grupo da 1.06.
+   No tablet ela vai com peca "grupo-G01" (não é peça nenhuma), grupo "G01" e pecas [...]. grupoDaFoto -> "G01" ou null
+   (pelo campo grupo, pelo peca "grupo-Gnn" ou pelo nome _GRPnn_); pecasDaFoto -> as peças que a foto mostra: a lista da
+   própria foto; senão a do grupo no envio (grupos[G].pecas, para foto sincronizada antes desta versão); senão [peca]. */
+function grupoDaFoto(f){
+  if(!f) return null;
+  if(f.grupo && /^G\d+$/i.test(String(f.grupo))) return String(f.grupo).toUpperCase();
+  var m = /^grupo-(G\d+)$/i.exec(String(f.peca || "")) || /_GRP(\d+)_(?:ANTES|DEPOIS)_/i.exec(String(f.nome || ""));
+  if(!m) return null;
+  return /^G/i.test(m[1]) ? m[1].toUpperCase() : "G" + (m[1].length < 2 ? "0" : "") + m[1];
+}
+function pecasDaFoto(f, grupos){
+  var g = grupoDaFoto(f), ok = function(l){ return Array.isArray(l) ? l.filter(function(k){ return typeof k === "string" && k && !/^grupo-/.test(k); }) : []; };
+  if(g){
+    var l = ok(f.pecas); if(l.length) return l;
+    var x = grupos && typeof grupos === "object" ? grupos[g] : null; l = ok(x && x.pecas); if(l.length) return l;
+  }
+  return f && f.peca && !/^grupo-/.test(f.peca) ? [f.peca] : [];
+}
 /* ocorrências ("oc-…") que têm ANTES e DEPOIS entre as fotos sincronizadas */
 function ocsComPar(fotos){
   var x = {}, out = [];
@@ -891,8 +919,10 @@ function gravarFotosNaPlanta(banco, fotos){
       if(!db.objectStoreNames.contains("fotos")){ db.close(); return falha(new Error("banco da planta sem loja de fotos")); }
       var tx = db.transaction("fotos", "readwrite"), st = tx.objectStore("fotos"), agora = new Date().toISOString();
       fotos.forEach(function(f){
-        st.add({ peca: f.peca, alvo: f.alvo || null, quando: f.quando || agora, nome: f.nome || null, blob: f.blob,
-                 tamanho: (f.blob && f.blob.size) || 0, enviada: true, enviadaEm: agora, herdada: true, origem: "herdada", arquivoEnvio: f.arquivo || null });
+        var reg = { peca: f.peca, alvo: f.alvo || null, quando: f.quando || agora, nome: f.nome || null, blob: f.blob,
+                 tamanho: (f.blob && f.blob.size) || 0, enviada: true, enviadaEm: agora, herdada: true, origem: "herdada", arquivoEnvio: f.arquivo || null };
+        if(f.grupo){ reg.grupo = f.grupo; reg.pecas = (f.pecas || []).slice(); }   /* 10/12/2026: foto em grupo (1.06), ver gruposHerdados */
+        st.add(reg);
       });
       tx.oncomplete = function(){ db.close(); ok(fotos.length); };
       tx.onerror = function(){ var e = tx.error; db.close(); falha(e || new Error("falha ao gravar as fotos")); };
@@ -971,6 +1001,47 @@ function resumoSoDoEnvio(env){
   var jo = juntarOc(null, env.oc || {}, "x");
   return resumoDados(reg, jo.oc);
 }
+/* 10/12/2026 (Gustavo: "testar a herança" da foto em grupo da 1.06). A planta guarda os grupos em <chave>:grupos
+   ({G01: {pecas, criado}}) e os excluídos em <chave>:grupos-excluidos; o envio leva os dois ("grupos" e
+   "gruposExcluidos"). Na herança, JUNTA com o que o aparelho já tem, sem apagar nada:
+     - grupo do envio que não existe aqui entra com o mesmo número;
+     - mesmo número com as mesmas peças = o mesmo grupo (revezamento): fica como está;
+     - mesmo número com OUTRAS peças (ou número já excluído aqui): o do envio entra com um número novo, e as fotos dele
+       vão com esse número (o grupo do aparelho fica intacto);
+     - excluído no envio que o aparelho não conhece entra nos excluídos (o número não volta a ser usado aqui);
+     - foto de grupo que NÃO está nos grupos do último envio (grupo excluído pelo outro líder): não vem.
+   Se a lista do aparelho não dá para ler, não mexe nela e as fotos de grupo não vêm (a planta faz GRUPOS[g].pecas).
+   -> {grupos, excluidos (null = não gravar), fotos, resumo} */
+function gruposHerdados(chave, env, fotos){
+  var obj = function(x){ return x && typeof x === "object" && !Array.isArray(x) ? x : null; };
+  var ok = function(l){ return Array.isArray(l) ? l.filter(function(k){ return typeof k === "string" && k && !/^grupo-/.test(k); }) : []; };
+  var gl, gx, rem = obj(env.grupos) || {}, remX = obj(env.gruposExcluidos) || {};
+  try{ gl = JSON.parse(localStorage.getItem(chave + ":grupos") || "{}"); gx = JSON.parse(localStorage.getItem(chave + ":grupos-excluidos") || "{}"); }catch(e){ gl = null; }
+  gl = obj(gl); gx = obj(gx);
+  var temGrupo = (fotos || []).some(function(f){ return grupoDaFoto(f); });
+  if(!gl || !gx){
+    var semG = (fotos || []).filter(function(f){ return !grupoDaFoto(f); });
+    return { grupos: null, excluidos: null, fotos: semG, resumo: { erro: "lista de grupos do aparelho ilegível", fotosFora: fotos.length - semG.length } };
+  }
+  var num = function(g){ return parseInt(String(g).replace(/\D/g, ""), 10) || 0; }, maior = 0, mapa = {}, res = { novos: [], iguais: [], renumerados: {}, excluidos: [], fotosFora: 0 };
+  [gl, gx, rem, remX].forEach(function(o){ Object.keys(o).forEach(function(g){ maior = Math.max(maior, num(g)); }); });
+  var mesmo = function(a, b){ a = ok(a).slice().sort(); b = ok(b).slice().sort(); return a.length === b.length && a.every(function(k, i){ return k === b[i]; }); };
+  Object.keys(rem).sort().forEach(function(g){
+    var x = obj(rem[g]), ps = ok(x && x.pecas); if(!/^G\d+$/.test(g) || !ps.length) return;
+    if(gl[g] && mesmo(gl[g].pecas, ps)){ mapa[g] = g; res.iguais.push(g); return; }
+    var alvo = g;
+    if(gl[g] || gx[g]){ maior++; alvo = "G" + (maior < 10 ? "0" : "") + maior; res.renumerados[g] = alvo; }
+    var c = { pecas: ps, criado: (x && x.criado) || null, herdado: true }; if(alvo !== g) c.numeroNoEnvio = g;
+    gl[alvo] = c; mapa[g] = alvo; res.novos.push(alvo);
+  });
+  Object.keys(remX).forEach(function(g){ if(!/^G\d+$/.test(g) || gl[g] || gx[g]) return; gx[g] = JSON.parse(JSON.stringify(obj(remX[g]) || {})); gx[g].herdado = true; res.excluidos.push(g); });
+  var saida = (fotos || []).filter(function(f){
+    var g = grupoDaFoto(f); if(!g) return true;
+    if(!mapa[g]){ res.fotosFora++; return false; }
+    f.grupo = mapa[g]; f.peca = "grupo-" + mapa[g]; f.pecas = gl[mapa[g]].pecas.slice(); return true;
+  });
+  return { grupos: gl, excluidos: gx, fotos: saida, resumo: temGrupo || res.novos.length ? res : null };
+}
 function herdarObra(o, info, deps, aoProgresso){
   if(!info) return Promise.resolve({ herdou: false, motivo: "planta sem adaptador" });
   return Promise.all([lerEstadoPlanta(info), fotosDoBanco(info.banco)]).then(function(x){
@@ -999,6 +1070,10 @@ function herdarObra(o, info, deps, aoProgresso){
           throw new Error("não baixei todos os envios da obra (" + y.rs.falhas.length + " falha(s) de rede). Nada foi trazido; tente com sinal melhor.");
         var tem = {}; (fotosJa || []).forEach(function(f){ tem[chaveFoto(f)] = 1; });
         var fotos = (y.fotos || []).filter(function(f){ if(!f.blob || !f.peca || tem[chaveFoto(f)]) return false; tem[chaveFoto(f)] = 1; return true; });
+        /* 10/12/2026: foto em grupo (1.06) — os grupos do último envio entram na lista do aparelho e cada foto de grupo
+           leva o grupo e as peças (sem isso o líder novo via a peça feita, mas sem o cartão do grupo) */
+        var gh = gruposHerdados(info.chave, env, fotos);
+        fotos = gh.fotos;
         /* 1º as fotos: se falharem, nada de peças (igual ao RECUPERAR da planta) */
         return gravarFotosNaPlanta(info.banco, fotos).then(function(nf){
           var d = null; try{ d = JSON.parse(localStorage.getItem(info.chave) || "null"); }catch(e){}
@@ -1011,6 +1086,9 @@ function herdarObra(o, info, deps, aoProgresso){
                     em: agora, modo: temDados ? "juntou" : "herdou", pecas: temDados ? np : m.pecas, ocs: temDados ? jo.n : m.ocs, fotos: nf };
           localStorage.setItem(info.chave, JSON.stringify(d));
           localStorage.setItem(info.chave + ":oc", JSON.stringify(jo.oc));
+          if(gh.grupos){ localStorage.setItem(info.chave + ":grupos", JSON.stringify(gh.grupos));
+                         localStorage.setItem(info.chave + ":grupos-excluidos", JSON.stringify(gh.excluidos)); }
+          h.grupos = gh.resumo;
           /* 03/12/2026 (teste do Gustavo, Farroupilha): no aparelho VAZIO tudo o que veio JÁ está no SharePoint (é o
              envio do líder anterior). Sem isto a planta mostrava "6 peça(s) e 4 ocorrência(s) depois do último envio" e a
              casca "Não enviado", mandando o líder novo reenviar o que o anterior já enviou. A planta conta o "depois do
@@ -1176,7 +1254,7 @@ window.Nucleo = {
   versao: "0.3-lab",
   carregarAcessos: carregarAcessos, carregarEditores: carregarEditores,
   perfilDaConta: perfilDaConta, listasDaConta: listasDaConta, editorDaObra: editorDaObra,
-  identidadeDaPlanta: identidadeDaPlanta, arquivamentoAtivo: function(){ return ARQUIVAMENTO_ATIVO; }, prazoArquivo: prazoArquivo, adiarArquivo: adiarArquivo, provarArquivamento: provarArquivamento, arquivarObra: arquivarObra, obrasParaArquivar: obrasParaArquivar, temNoAparelho: temNoAparelho, htmlDeSimulacao: htmlDeSimulacao, carregarAjustes: carregarAjustes, novoAjuste: novoAjuste, pastaHistorico: pastaHistorico, historicoDosLideres: historicoDosLideres, pendenciaDoAparelho: pendenciaDoAparelho, lembrarPlanta: lembrarPlanta, temPendencia: temPendencia, parteDoNome: parteDoNome, apagarFotosSincronizadas: apagarFotosSincronizadas, nomeDoLiderNaPlanta: nomeDoLiderNaPlanta, herdarObra: herdarObra, planoDeSincronia: planoDeSincronia, sincronizarFotos: sincronizarFotos, fotosSincronizadas: fotosSincronizadas, etapaDaFotoOc: etapaDaFotoOc, ocsComPar: ocsComPar,   carregarTrocas: carregarTrocas, pastaTrocas: pastaTrocas, novaTroca: novaTroca, podeAssumir: podeAssumir, podeMarcar: podeMarcar, resolverNome: resolverNome,
+  identidadeDaPlanta: identidadeDaPlanta, arquivamentoAtivo: function(){ return ARQUIVAMENTO_ATIVO; }, prazoArquivo: prazoArquivo, adiarArquivo: adiarArquivo, provarArquivamento: provarArquivamento, arquivarObra: arquivarObra, obrasParaArquivar: obrasParaArquivar, temNoAparelho: temNoAparelho, htmlDeSimulacao: htmlDeSimulacao, carregarAjustes: carregarAjustes, novoAjuste: novoAjuste, pastaHistorico: pastaHistorico, historicoDosLideres: historicoDosLideres, pendenciaDoAparelho: pendenciaDoAparelho, lembrarPlanta: lembrarPlanta, temPendencia: temPendencia, parteDoNome: parteDoNome, apagarFotosSincronizadas: apagarFotosSincronizadas, nomeDoLiderNaPlanta: nomeDoLiderNaPlanta, herdarObra: herdarObra, planoDeSincronia: planoDeSincronia, sincronizarFotos: sincronizarFotos, fotosSincronizadas: fotosSincronizadas, etapaDaFotoOc: etapaDaFotoOc, ocsComPar: ocsComPar, grupoDaFoto: grupoDaFoto, pecasDaFoto: pecasDaFoto,   carregarTrocas: carregarTrocas, pastaTrocas: pastaTrocas, novaTroca: novaTroca, podeAssumir: podeAssumir, podeMarcar: podeMarcar, resolverNome: resolverNome,
   modoDaObra: modoDaObra, formatoDaPlanta: formatoDaPlanta,
   envioComecou: envioComecou, envioTerminou: envioTerminou, observar: observar, estadoEnvio: estadoEnvio,
   infoDaPlanta: infoDaPlanta, lerEstadoPlanta: lerEstadoPlanta,
