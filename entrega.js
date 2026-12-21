@@ -63,16 +63,19 @@
       var precisaFoto = r.destino === "entra" && r.extra === true && !fotos.length;
       return { id: id, x: x, r: r, fotos: fotos, revisada: r.destino === "fora" || (r.destino === "entra" && (r.extra === true || r.extra === false)), precisaFoto: precisaFoto };
     });
-    var bloq = [];
-    if(!E.fotos) bloq.push("Busque as fotos dos envios para conferir o DEPOIS.");
-    else if(semDepois.length) bloq.push("Falta o DEPOIS de " + semDepois.length + (semDepois.length === 1 ? " peça." : " peças."));
-    var nRev = ocs.filter(function(c){ return c.revisada; }).length;
-    if(nRev < ocs.length) bloq.push("Revise as ocorrências (" + nRev + " de " + ocs.length + ").");
-    var semFoto = ocs.filter(function(c){ return c.precisaFoto; }).length;
-    if(semFoto) bloq.push(semFoto + (semFoto === 1 ? " ocorrência extra está" : " ocorrências extras estão") + " sem foto.");
-    if(s.pend.tipo !== "sem" && s.pend.tipo !== "ha") bloq.push("Declare as pendências da entrega (hoje: Não informado).");
-    if(s.pend.tipo === "ha" && !String(s.pend.txt || "").trim()) bloq.push("Escreva quais são as pendências.");
-    return { s: s, conc: conc, tipos: tipos, semDepois: semDepois, comAntes: comAntes, ocs: ocs, nRev: nRev, bloq: bloq };
+    /* bloqueios = só os do PLANO §8.3 (retorno 1 do Codex: pendência vazia NÃO bloqueia; fica "Não informado" à vista).
+       Cada bloqueio leva ao primeiro item a corrigir (alvo = id do bloco na tela). */
+    var bloq = [], alvo = [];
+    if(!E.fotos){ bloq.push("Busque as fotos dos envios para conferir o DEPOIS."); alvo.push("en-b-fotos"); }
+    else if(semDepois.length){ bloq.push("Falta o DEPOIS de " + semDepois.length + (semDepois.length === 1 ? " peça." : " peças.")); alvo.push("en-b-fotos"); }
+    var nRev = ocs.filter(function(c){ return c.revisada; }).length, prox = ocs.filter(function(c){ return !c.revisada; })[0];
+    if(nRev < ocs.length){ bloq.push("Revise as ocorrências (" + nRev + " de " + ocs.length + ")."); alvo.push("oc-" + prox.id); }
+    var semFoto = ocs.filter(function(c){ return c.precisaFoto; });
+    if(semFoto.length){ bloq.push(semFoto.length === 1 ? "Falta a foto da peça extra feita (1 ocorrência)." : "Falta a foto da peça extra feita (" + semFoto.length + " ocorrências)."); alvo.push("oc-" + semFoto[0].id); }
+    var avisos = [];
+    if(s.pend.tipo !== "sem" && s.pend.tipo !== "ha") avisos.push("Pendências da entrega: Não informado.");
+    if(s.pend.tipo === "ha" && !String(s.pend.txt || "").trim()) avisos.push("Há pendências, mas nenhuma foi descrita.");
+    return { s: s, conc: conc, tipos: tipos, semDepois: semDepois, comAntes: comAntes, ocs: ocs, nRev: nRev, bloq: bloq, alvo: alvo, avisos: avisos };
   }
 
   /* ---------- tela ---------- */
@@ -87,21 +90,39 @@
       + '<nav class="en-abas">' + [["lider", "Líder"], ["adm", "ADM"], ["darlan", "Darlan"]].map(function(a){
           return '<button type="button" data-aba="' + a[0] + '" class="' + (E.aba === a[0] ? "on" : "") + '">' + a[1] + '</button>'; }).join("")
       + '</nav><p class="en-nota">Protótipo 0.4 · só no site de teste · as abas mostram o que cada papel veria. As marcações desta tela ficam só neste aparelho.</p>'
-      + '<div class="en-st ' + st[0] + '"><b>' + st[1] + '</b>' + (!s.finalizada && k.bloq.length ? "<ul>" + k.bloq.map(function(b){ return "<li>" + h(b) + "</li>"; }).join("") + "</ul>" : "") + '</div>';
+      + '<div class="en-st ' + st[0] + '"><b>' + st[1] + '</b>' + (!s.finalizada && k.bloq.length ? "<ul>" + k.bloq.map(function(b, i){ return '<li><a href="#" data-ir="' + h(k.alvo[i]) + '">' + h(b) + "</a></li>"; }).join("") + "</ul>" : "")
+      + (!s.finalizada && k.avisos.length ? '<p class="en-av">' + k.avisos.map(h).join(" ") + ' Não impede finalizar.</p>' : "") + '</div>';
   }
   function blocoQtd(k){
     var linhas = Object.keys(k.tipos).sort().map(function(t){ var x = k.tipos[t];
       return "<tr><td>" + h(t) + "</td><td>" + x.projeto + "</td><td>" + x.conc + "</td><td>" + (x.projeto - x.conc > 0 ? x.projeto - x.conc : "") + "</td></tr>"; }).join("");
     return '<section class="en-bl"><h2>Quantidades</h2><table><tr><th>Peça</th><th>Na planta</th><th>Concluídas</th><th>Não concluídas</th></tr>' + linhas + '</table>'
-      + '<small>Na planta = peças desenhadas para a obra. Itens do Anexo B que não são peça na planta (ex.: calços, chumbadores) não aparecem aqui.</small></section>';
+      + '<small>Na planta = peças desenhadas para a obra (projeto + remanejamento juntos: o app ainda não separa a origem). Remanejamento não é extra.</small></section>'
+      + '<section class="en-bl en-anexo"><h2>Anexo B fora da planta</h2><p>Itens do Anexo B que não são peça na planta (ex.: calços, chumbadores) não entram nos totais acima e não pedem foto.</p>'
+      + '<small>Conferência sugerida pelo ADM · a decidir pelo Gustavo.</small></section>';
   }
+  function linhaFalta(id){ return '<li><span>' + h(rotPeca(id)) + '</span><em>sem DEPOIS</em></li>'; }
   function blocoFotos(k){
-    if(!E.fotos) return '<section class="en-bl"><h2>Fotos do DEPOIS</h2><p>Para conferir, este aparelho precisa das fotos dos envios.</p><button type="button" class="en-bt" id="en-buscar">Buscar fotos dos envios</button></section>';
-    var t = '<section class="en-bl"><h2>Fotos do DEPOIS (por ponto) <span class="en-ct">' + (k.conc.length - k.semDepois.length) + ' de ' + k.conc.length + '</span></h2>'
+    if(!E.fotos) return '<section class="en-bl" id="en-b-fotos"><h2>Fotos do DEPOIS</h2><p>Para conferir, este aparelho precisa das fotos dos envios.</p><button type="button" class="en-bt" id="en-buscar">Buscar fotos dos envios</button></section>';
+    var t = '<section class="en-bl" id="en-b-fotos"><h2>Fotos do DEPOIS (por ponto) <span class="en-ct">' + (k.conc.length - k.semDepois.length) + ' de ' + k.conc.length + '</span></h2>'
       + '<small>DEPOIS é obrigatório em toda peça concluída. ANTES é opcional (' + k.comAntes + ' com ANTES). Foto em grupo conta para cada peça do grupo.</small>';
     if(!k.semDepois.length) return t + '<p class="en-ok">✓ Todas as peças concluídas têm DEPOIS.</p></section>';
-    return t + '<p class="en-dica">Para resolver: na planta, toque na peça, tire ou vincule o DEPOIS e faça ENVIAR. Depois toque em Atualizar aqui.</p><ul class="en-lista">'
-      + k.semDepois.map(function(id){ return '<li><span>' + h(rotPeca(id)) + '</span><em>sem DEPOIS</em></li>'; }).join("") + '</ul></section>';
+    t += '<p class="en-dica">Para resolver: na planta, toque na peça, tire ou vincule o DEPOIS e faça ENVIAR. Depois toque em Atualizar aqui.</p>';
+    /* retorno 1 (Codex): até 10 faltas, linhas diretas; acima disso, agrupado por tipo e recolhido */
+    if(k.semDepois.length <= 10) return t + '<ul class="en-lista">' + k.semDepois.map(linhaFalta).join("") + '</ul></section>';
+    var grp = {};
+    k.semDepois.forEach(function(id){ var p = E.pecas && E.pecas[id], tp = p ? p.i : "Outras"; (grp[tp] = grp[tp] || []).push(id); });
+    return t + Object.keys(grp).sort().map(function(tp){
+      return '<details class="en-grp"><summary>' + h(tp) + ' <span class="en-ct">' + grp[tp].length + ' sem DEPOIS</span></summary><ul class="en-lista">' + grp[tp].map(linhaFalta).join("") + '</ul></details>';
+    }).join("") + '</section>';
+  }
+  function blocoIndice(k){
+    var linhas = k.conc.map(function(id){
+      var a = fotosDe(id, "ini").length, d = fotosDe(id, "fim").length;
+      return '<li data-busca="' + h(rotPeca(id).toLowerCase()) + '"><span>' + h(rotPeca(id)) + '</span><em class="' + (E.fotos && !d ? "" : "en-okc") + '">'
+        + (E.fotos ? (d ? "DEPOIS ✓" : "sem DEPOIS") + (a ? " · ANTES ✓" : "") : "fotos não buscadas") + '</em></li>'; }).join("");
+    return '<section class="en-bl"><details class="en-grp"><summary>Todas as peças concluídas <span class="en-ct">' + k.conc.length + '</span></summary>'
+      + '<input type="search" id="en-busca" placeholder="Procurar por código ou tipo (ex.: 3D3E7, coluna)"><ul class="en-lista" id="en-indice">' + linhas + '</ul></details></section>';
   }
   function blocoOcs(k, modo){
     var lst = k.ocs; if(!lst.length) return '<section class="en-bl"><h2>Ocorrências</h2><p>Nenhuma ocorrência registrada.</p></section>';
@@ -135,8 +156,8 @@
   function telaLider(o, k){
     var fim = k.s.finalizada
       ? '<section class="en-bl"><p class="en-ok">✓ Você finalizou em ' + h(quando(k.s.finalizada.em)) + '. O ADM seria avisado agora (no teste nada é enviado).</p><button type="button" class="en-bt sec" id="en-desfazer">Desfazer (só no teste)</button></section>'
-      : '<section class="en-bl"><button type="button" class="en-bt" id="en-finalizar"' + (k.bloq.length ? " disabled" : "") + '>Finalizar obra</button>'
-        + (k.bloq.length ? '<small>Resolva os itens do topo para liberar.</small>' : '<small>Depois de finalizar, a obra vai para o ADM. Não volta para você.</small>') + '</section>';
+      : '<section class="en-bl"><button type="button" class="en-bt' + (k.bloq.length ? " bloq" : "") + '" id="en-finalizar">Finalizar obra</button>'
+        + (k.bloq.length ? '<small>Ainda há itens a resolver: tocar em Finalizar leva ao primeiro.</small>' : '<small>Depois de finalizar, a obra vai para o ADM. Não volta para você.</small>') + '</section>';
     return blocoFotos(k) + blocoOcs(k, "lider") + blocoPend(k, "lider") + blocoQtd(k) + fim;
   }
   function telaAdm(o, k){
@@ -156,6 +177,7 @@
       + blocoQtd(k)
       + '<section class="en-bl"><h2>Ocorrências no relatório</h2>' + (entra.length ? entra.map(function(c){ return '<div class="en-oc feita"><b>OC ' + h(c.x.n) + '</b>' + (c.r.extra ? " · extra" : "") + ' · ' + (c.fotos.length ? c.fotos.length + " foto(s)" : "sem foto") + '<br>' + h(c.x.txt || "") + '<br><small>' + h(c.x.pecaRot || (c.x.peca ? rotPeca(c.x.peca) : "Sem peça ligada")) + '</small></div>'; }).join("") : "<p>Nenhuma.</p>") + '</section>'
       + blocoPend(k, "darlan")
+      + blocoIndice(k)
       + '<section class="en-bl"><small>As fotos de cada peça seguem o nome padrão do app (peça + ANTES/DEPOIS). No teste, veja em "Fotos".</small></section>';
   }
   function pintar(){
@@ -171,18 +193,47 @@
     box.querySelectorAll("[data-aba]").forEach(function(b){ b.onclick = function(){ E.aba = b.getAttribute("data-aba"); pintar(); box.scrollTop = 0; }; });
     box.querySelectorAll("[data-oc]").forEach(function(b){ b.onclick = function(){
       var s = estado(o), id = b.getAttribute("data-oc"), r = s.oc[id] = s.oc[id] || {};
-      if(b.hasAttribute("data-d")){ r.destino = b.getAttribute("data-d"); if(r.destino === "fora") delete r.extra; }
+      /* retorno 1 (Codex): trocar o destino não reaproveita a resposta antiga do extra */
+      if(b.hasAttribute("data-d")){ var d = b.getAttribute("data-d"); if(r.destino !== d) delete r.extra; r.destino = d; }
       if(b.hasAttribute("data-x")) r.extra = b.getAttribute("data-x") === "1";
       salvar(o, s); var y = box.scrollTop; pintar(); box.scrollTop = y;
+      /* fechou a resposta desta OC (fica de fora, ou entra + Sim/Não): vai para a próxima ainda sem resposta */
+      if(r.destino === "fora" || r.extra === true || r.extra === false){
+        var prox = contas(o).ocs.filter(function(c){ return !c.revisada; })[0];
+        if(prox) irPara("oc-" + prox.id);
+      }
     }; });
+    box.querySelectorAll("[data-ir]").forEach(function(a){ a.onclick = function(ev){ ev.preventDefault(); irPara(a.getAttribute("data-ir")); }; });
+    var busca = $e("en-busca");
+    if(busca) busca.oninput = function(){ var q = busca.value.trim().toLowerCase();
+      $e("en-indice").querySelectorAll("li").forEach(function(li){ li.hidden = !!q && li.getAttribute("data-busca").indexOf(q) < 0; }); };
     box.querySelectorAll("[data-p]").forEach(function(b){ b.onclick = function(){ var s = estado(o); s.pend.tipo = b.getAttribute("data-p"); salvar(o, s); var y = box.scrollTop; pintar(); box.scrollTop = y; }; });
     var tx = $e("en-pend-txt"); if(tx) tx.onblur = function(){ var s = estado(o); s.pend.txt = tx.value; salvar(o, s); var y = box.scrollTop; pintar(); box.scrollTop = y; };
     var b;
     if((b = $e("en-buscar"))) b.onclick = buscarFotos;
     if((b = $e("en-atualizar"))) b.onclick = function(){ abrir(true); };
-    if((b = $e("en-finalizar"))) b.onclick = function(){ var s = estado(o); s.finalizada = { em: new Date().toISOString(), por: quem() }; salvar(o, s); registro("entrega teste: finalizada " + o.id); pintar(); };
+    if((b = $e("en-finalizar"))) b.onclick = function(){
+      var kk = contas(o);
+      if(kk.bloq.length){ irPara(kk.alvo[0]); return; }   /* com impedimento: leva ao primeiro item a corrigir */
+      pergunta("Finalizar " + o.nome.replace(/^TESTE · /, "") + "?", "A obra vai para o ADM conferir e não volta para você." + (kk.avisos.length ? " " + kk.avisos.join(" ") : ""), "Finalizar", "Cancelar").then(function(sim){
+        if(!sim) return; var s = estado(o); s.finalizada = { em: new Date().toISOString(), por: quem() }; salvar(o, s); registro("entrega teste: finalizada " + o.id); pintar(); $e("entrega-corpo").scrollTop = 0; });
+    };
     if((b = $e("en-desfazer"))) b.onclick = function(){ var s = estado(o); delete s.finalizada; delete s.liberada; salvar(o, s); pintar(); };
-    if((b = $e("en-liberar"))) b.onclick = function(){ var s = estado(o); s.liberada = { em: new Date().toISOString(), por: quem() }; salvar(o, s); registro("entrega teste: liberada " + o.id); pintar(); };
+    if((b = $e("en-liberar"))) b.onclick = function(){
+      var n = contas(o).ocs.filter(function(c){ return c.r.destino === "entra"; }).length;
+      pergunta("Liberar para o Darlan?", "O pacote leva " + n + " ocorrência(s), as quantidades, as pendências declaradas e as fotos das peças. As que ficaram de fora não vão.", "Validar e liberar", "Cancelar").then(function(sim){
+        if(!sim) return; var s = estado(o); s.liberada = { em: new Date().toISOString(), por: quem() }; salvar(o, s); registro("entrega teste: liberada " + o.id); pintar(); $e("entrega-corpo").scrollTop = 0; });
+    };
+  }
+  function irPara(id){
+    var el = id && $e(id), box = $e("entrega-corpo"); if(!el || !box) return;
+    var det = el.closest && el.closest("details"); if(det) det.open = true;
+    box.scrollTop = el.offsetTop - 70; el.classList.add("en-foco"); setTimeout(function(){ el.classList.remove("en-foco"); }, 1600);
+  }
+  /* confirmação: a do app (confirmar) quando existe; sem diálogo do navegador */
+  function pergunta(tit, txt, sim, nao){
+    if(typeof confirmar === "function") return confirmar(tit, txt, sim, nao);
+    return Promise.resolve(true);
   }
 
   /* ---------- dados ---------- */
@@ -213,8 +264,10 @@
     buscarPlanta(o).then(function(html){
       if(!html) throw new Error("planta não abriu (precisa de sinal na primeira vez)");
       E.pecas = jsonDaPlanta(html, "PECAS"); E.ident = Nucleo.identidadeDaPlanta(html);
+      if(!E.pecas || !Object.keys(E.pecas).length) return { achou: false, indisponivel: true };   /* sem lista de peças: módulo, rua/nível, remanejamento, 1.0 */
       return Nucleo.ultimoEnvioConfirmado(o, { listar: listarPasta, baixarInicio: baixarInicio, baixarFaixa: baixarFaixa, identidade: E.ident });
     }).then(function(env){
+      if(env.indisponivel){ E.env = null; $e("entrega-corpo").innerHTML = '<div class="en-topo"><b>Entrega</b><button type="button" id="en-fechar">Voltar à planta</button></div><div class="en-st info"><b>Fechamento ainda não disponível para este tipo de obra.</b><br>A Entrega 0.4 cobre obra tradicional por peça. Rua/nível, remanejamento, módulo e 1.0 vêm depois.</div>'; $e("en-fechar").onclick = fechar; return; }
       if(!env.achou){ E.env = null; $e("entrega-corpo").innerHTML = '<div class="en-topo"><b>Entrega</b><button type="button" id="en-fechar">Voltar à planta</button></div><div class="en-st bloq"><b>Ainda não há envio completo desta obra.</b><br>A Entrega lê o que foi enviado. Faça ENVIAR na planta e volte aqui.</div>'; $e("en-fechar").onclick = fechar; return; }
       E.env = env;
       return carregarFotos(o).then(pintar);
@@ -229,7 +282,13 @@
   function prender(){
     var f = $e("faixa-obra"), b = $e("b-entrega"); if(!f || !b) return;
     b.onclick = function(){ abrir(false); };
-    var ver = function(){ b.hidden = f.hidden || !OBRA || !!(CONSULTA && CONSULTA.simulacao); if(f.hidden) fechar(); };
+    /* retorno 1 (Codex): ADM vê Entrega em todas as obras (inclusive consulta); líder só na obra dele (modo de marcar);
+       outro líder em consulta não vê. Demonstração ("Ver como") nunca. */
+    var ver = function(){
+      var adm = papel() === "adm", consulta = !!CONSULTA, demo = !!(CONSULTA && CONSULTA.simulacao);
+      b.hidden = f.hidden || !OBRA || demo || (consulta && !adm);
+      if(f.hidden) fechar();
+    };
     new MutationObserver(ver).observe(f, { attributes: true, attributeFilter: ["hidden"] }); ver();
   }
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", prender); else prender();

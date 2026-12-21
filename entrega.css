@@ -1,16 +1,17 @@
 /* ENTREGA 0.4 · protótipo só no site de teste. Cores da 0.3: azul-escuro #0f2742, fundo claro #e8eef5/#cfe0f0, verde #1a8a3c, âmbar #b8741a. */
-#b-entrega{background:#1a8a3c;color:#fff;border:0;border-radius:8px;font-weight:800}
-#entrega{position:fixed;inset:0;z-index:25;background:#e8eef5;color:#0b1a2b;display:flex;flex-direction:column}
+#faixa-obra #b-entrega{background:#1a8a3c;color:#fff;border-color:#1a8a3c;font-weight:800}
+/* camada 9: abaixo do aviso (10), da galeria (12) e da confirmação (20) do app */
+#entrega{position:fixed;inset:0;z-index:9;background:#e8eef5;color:#0b1a2b;display:flex;flex-direction:column}
 #entrega[hidden]{display:none}
 #entrega-corpo{overflow:auto;-webkit-overflow-scrolling:touch;padding:0 12px 60px;max-width:900px;width:100%;margin:0 auto;box-sizing:border-box;font:16px/1.4 system-ui,sans-serif}
-.en-topo{position:sticky;top:0;z-index:2;display:flex;gap:10px;align-items:center;justify-content:space-between;background:#0f2742;color:#fff;margin:0 -12px;padding:10px 12px}
+.en-topo{position:sticky;top:0;z-index:2;display:flex;gap:10px;align-items:center;justify-content:space-between;background:#0b1a2b;color:#fff;margin:0 -12px;padding:10px 12px}
 .en-topo small{display:block;color:#cfe0f0;font-size:13px}
-.en-topo button,.en-bt{min-height:46px;padding:8px 16px;border-radius:10px;border:0;font:800 16px system-ui;background:#1a8a3c;color:#fff}
+.en-topo button,.en-bt{min-height:48px;padding:8px 16px;border-radius:10px;border:0;font:800 16px system-ui;background:#1a8a3c;color:#fff}
 .en-topo button{background:#23415f}
 .en-bt[disabled]{background:#9aa9b8;color:#eef2f6}
 .en-bt.sec{background:#fff;color:#0f2742;border:2px solid #0f2742}
 .en-abas{display:flex;gap:6px;margin:10px 0 4px}
-.en-abas button{flex:1;min-height:44px;border-radius:10px;border:2px solid #0f2742;background:#fff;color:#0f2742;font:800 16px system-ui}
+.en-abas button{flex:1;min-height:48px;border-radius:10px;border:2px solid #0f2742;background:#fff;color:#0f2742;font:800 16px system-ui}
 .en-abas button.on{background:#0f2742;color:#fff}
 .en-nota{color:#4a5d72;font-size:13px;margin:4px 0 10px}
 .en-st{border-radius:12px;padding:12px 14px;margin:8px 0;border-left:8px solid}
@@ -31,10 +32,21 @@
 .en-oc.feita{border-left-color:#1a8a3c}
 .en-esc{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
 .en-esc span{font-weight:700}
-.en-esc button{min-height:44px;padding:6px 14px;border-radius:10px;border:2px solid #23415f;background:#fff;color:#23415f;font:700 15px system-ui}
+.en-esc button{min-height:48px;padding:6px 14px;border-radius:10px;border:2px solid #23415f;background:#fff;color:#23415f;font:700 15px system-ui}
 .en-esc button.on{background:#23415f;color:#fff}
 .en-alerta{color:#8a4b00;font-weight:700;margin:6px 0 0}
 .en-dest{margin:6px 0 0;font-weight:700;color:#23415f}
 #entrega table{border-collapse:collapse;width:100%;margin:6px 0}
-#entrega th,#entrega td{text-align:left;padding:6px;border-bottom:1px solid #e2e8ef}
+#entrega th,#entrega td{text-align:left;padding:8px 6px;border-bottom:1px solid #e2e8ef}
+#entrega th{background:#cfe0f0;color:#0b1a2b}
 #entrega textarea{width:100%;box-sizing:border-box;margin-top:8px;font:16px system-ui;padding:8px;border-radius:8px;border:2px solid #cfe0f0}
+.en-bt.bloq{background:#9aa9b8;color:#fff}
+.en-st a{color:inherit}
+.en-av{margin:8px 0 0;font-size:14px;color:#4a5d72}
+.en-grp{border:1px solid #cfe0f0;border-radius:10px;margin:8px 0;padding:0 10px}
+.en-grp summary{min-height:48px;display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer}
+.en-grp summary .en-ct{margin-left:auto}
+.en-okc{color:#1a8a3c !important}
+.en-anexo{border-left:6px solid #cfe0f0}
+.en-foco{outline:4px solid #d9a441;outline-offset:2px}
+#en-busca{width:100%;box-sizing:border-box;min-height:48px;font:16px system-ui;padding:8px 10px;border:2px solid #cfe0f0;border-radius:10px;margin:6px 0}
