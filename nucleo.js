@@ -624,7 +624,10 @@ var CABECA_PEQUENA = 256 * 1024;
 function lerInicio(x, deps){
   return deps.baixarInicio(x.url, Math.min(CABECA_PEQUENA, x.size || CABECA_PEQUENA)).then(function(t){
     var c = lerCabeca(t);
-    if((c.reg === undefined || c.oc === undefined) && (x.size || 0) > CABECA_PEQUENA)
+    /* 10/12/2026 (Codex): "grupos" vem depois de reg/oc/fotosArquivos e antes de "fotos". Sem "grupos" e sem ter chegado
+       em "fotos", não dá para saber se o envio não tem grupo (planta antiga) ou se a leitura cortou: pede os 4 MB */
+    var gruposCortado = c.grupos === undefined && !/"fotos"\s*:/.test(t);
+    if((c.reg === undefined || c.oc === undefined || gruposCortado) && (x.size || 0) > CABECA_PEQUENA)
       return deps.baixarInicio(x.url, CABECA).then(function(t2){ return { c: lerCabeca(t2), texto: t2 }; });
     return { c: c, texto: t };
   });
@@ -991,8 +994,26 @@ function motivoNaoVazio(o, info, fotosJa){
     }
     return "a planta já registrou uso (" + CHAVES_DE_USO[i] + ")";
   }
+  /* 10/12/2026 (Codex, ALTO 3): grupo de foto formado aqui (mesmo sem foto) ou excluído aqui é dado deste aparelho.
+     Objeto vazio "{}" não conta (a herança antiga gravava isso em planta sem grupo). */
+  var ug = usoDeGrupos(info.chave); if(ug) return ug;
   var s = estadoGuardado(o.id);
   if(Object.keys(pendentesDe(s)).length || s.lote || s.confirmado) return "a casca já tem envio desta obra neste aparelho";
+  return null;
+}
+function lerGruposAqui(chave){
+  /* -> {g, x} com os grupos e os excluídos deste aparelho, ou null se não dá para ler (ou formato desconhecido) */
+  try{
+    var g = JSON.parse(localStorage.getItem(chave + ":grupos") || "{}"), x = JSON.parse(localStorage.getItem(chave + ":grupos-excluidos") || "{}");
+    var obj = function(v){ return v && typeof v === "object" && !Array.isArray(v); };
+    return obj(g) && obj(x) ? { g: g, x: x } : null;
+  }catch(e){ return null; }
+}
+function usoDeGrupos(chave){
+  var l = lerGruposAqui(chave);
+  if(!l) return "lista de grupos de foto ilegível";
+  if(Object.keys(l.g).length) return "tem grupo de foto formado";
+  if(Object.keys(l.x).length) return "tem grupo de foto excluído";
   return null;
 }
 /* o que um aparelho VAZIO fica tendo depois de herdar só o envio remoto (mesma regra de juntarReg/juntarOc) */
@@ -1001,46 +1022,103 @@ function resumoSoDoEnvio(env){
   var jo = juntarOc(null, env.oc || {}, "x");
   return resumoDados(reg, jo.oc);
 }
-/* 10/12/2026 (Gustavo: "testar a herança" da foto em grupo da 1.06). A planta guarda os grupos em <chave>:grupos
-   ({G01: {pecas, criado}}) e os excluídos em <chave>:grupos-excluidos; o envio leva os dois ("grupos" e
-   "gruposExcluidos"). Na herança, JUNTA com o que o aparelho já tem, sem apagar nada:
+/* 10/12/2026 (Gustavo: "testar a herança" da foto em grupo da 1.06; revisto pelo parecer do Codex do mesmo dia).
+   A planta guarda os grupos em <chave>:grupos ({G01: {pecas, criado}}) e os excluídos em <chave>:grupos-excluidos; o
+   envio leva os dois ("grupos" e "gruposExcluidos"). O NÚMERO do grupo é a identidade dele na obra inteira: o escritório
+   (fotos_pares) e o histórico das peças (gprev.G01 no reg) usam o número. Por isso a herança NUNCA renumera:
      - grupo do envio que não existe aqui entra com o mesmo número;
      - mesmo número com as mesmas peças = o mesmo grupo (revezamento): fica como está;
-     - mesmo número com OUTRAS peças (ou número já excluído aqui): o do envio entra com um número novo, e as fotos dele
-       vão com esse número (o grupo do aparelho fica intacto);
-     - excluído no envio que o aparelho não conhece entra nos excluídos (o número não volta a ser usado aqui);
-     - foto de grupo que NÃO está nos grupos do último envio (grupo excluído pelo outro líder): não vem.
-   Se a lista do aparelho não dá para ler, não mexe nela e as fotos de grupo não vêm (a planta faz GRUPOS[g].pecas).
-   -> {grupos, excluidos (null = não gravar), fotos, resumo} */
+     - mesmo número com OUTRAS peças, número excluído de um lado e ativo do outro, lista do aparelho ilegível, envio
+       com foto de grupo sem a lista "grupos" (leitura cortada) ou foto de grupo que o envio não cadastra:
+       a herança PARA antes de gravar qualquer coisa ({parar: motivo}); o aparelho fica como estava;
+     - excluído no envio que o aparelho não conhece entra nos excluídos (o número não volta a ser usado aqui), e as
+       fotos dele não vêm.
+   Sem nenhum grupo dos dois lados, não grava nada (planta sem foto em grupo não ganha chaves vazias).
+   -> {parar} ou {novos: {G: grupo}, novosX: {G: excluido}, fotos, escrever, resumo} */
 function gruposHerdados(chave, env, fotos){
   var obj = function(x){ return x && typeof x === "object" && !Array.isArray(x) ? x : null; };
   var ok = function(l){ return Array.isArray(l) ? l.filter(function(k){ return typeof k === "string" && k && !/^grupo-/.test(k); }) : []; };
-  var gl, gx, rem = obj(env.grupos) || {}, remX = obj(env.gruposExcluidos) || {};
-  try{ gl = JSON.parse(localStorage.getItem(chave + ":grupos") || "{}"); gx = JSON.parse(localStorage.getItem(chave + ":grupos-excluidos") || "{}"); }catch(e){ gl = null; }
-  gl = obj(gl); gx = obj(gx);
-  var temGrupo = (fotos || []).some(function(f){ return grupoDaFoto(f); });
-  if(!gl || !gx){
-    var semG = (fotos || []).filter(function(f){ return !grupoDaFoto(f); });
-    return { grupos: null, excluidos: null, fotos: semG, resumo: { erro: "lista de grupos do aparelho ilegível", fotosFora: fotos.length - semG.length } };
-  }
-  var num = function(g){ return parseInt(String(g).replace(/\D/g, ""), 10) || 0; }, maior = 0, mapa = {}, res = { novos: [], iguais: [], renumerados: {}, excluidos: [], fotosFora: 0 };
-  [gl, gx, rem, remX].forEach(function(o){ Object.keys(o).forEach(function(g){ maior = Math.max(maior, num(g)); }); });
   var mesmo = function(a, b){ a = ok(a).slice().sort(); b = ok(b).slice().sort(); return a.length === b.length && a.every(function(k, i){ return k === b[i]; }); };
-  Object.keys(rem).sort().forEach(function(g){
-    var x = obj(rem[g]), ps = ok(x && x.pecas); if(!/^G\d+$/.test(g) || !ps.length) return;
-    if(gl[g] && mesmo(gl[g].pecas, ps)){ mapa[g] = g; res.iguais.push(g); return; }
-    var alvo = g;
-    if(gl[g] || gx[g]){ maior++; alvo = "G" + (maior < 10 ? "0" : "") + maior; res.renumerados[g] = alvo; }
-    var c = { pecas: ps, criado: (x && x.criado) || null, herdado: true }; if(alvo !== g) c.numeroNoEnvio = g;
-    gl[alvo] = c; mapa[g] = alvo; res.novos.push(alvo);
+  var rem = obj(env.grupos), remX = obj(env.gruposExcluidos) || {};
+  var comGrupo = (fotos || []).filter(function(f){ return grupoDaFoto(f); });
+  if(!rem && !Object.keys(remX).length && !comGrupo.length)
+    return { novos: {}, novosX: {}, fotos: fotos || [], escrever: false, resumo: null };
+  if(!rem && comGrupo.length) return { parar: "o envio tem foto em grupo, mas a lista de grupos não chegou inteira" };
+  rem = rem || {};
+  var aqui = lerGruposAqui(chave);
+  if(!aqui) return { parar: "a lista de grupos de foto deste aparelho não dá para ler" };
+  var gl = aqui.g, gx = aqui.x, novos = {}, novosX = {}, res = { novos: [], iguais: [], excluidos: [], fotosFora: 0 };
+  var gs = Object.keys(rem).sort();
+  for(var i = 0; i < gs.length; i++){
+    var g = gs[i], x = obj(rem[g]), ps = ok(x && x.pecas);
+    if(!/^G\d+$/.test(g) || !ps.length) return { parar: "o envio tem um grupo de foto sem peças (" + g + ")" };
+    if(gx[g]) return { parar: "o grupo " + g + " foi excluído neste aparelho e está ativo no envio" };
+    if(gl[g]){ if(mesmo(gl[g].pecas, ps)){ res.iguais.push(g); continue; }
+               return { parar: "o grupo " + g + " tem peças diferentes neste aparelho e no envio" }; }
+    novos[g] = { pecas: ps, criado: (x && x.criado) || null, herdado: true }; res.novos.push(g);
+  }
+  var xs = Object.keys(remX);
+  for(var j = 0; j < xs.length; j++){
+    var gX = xs[j]; if(!/^G\d+$/.test(gX) || gx[gX]) continue;
+    if(gl[gX] || rem[gX]) return { parar: "o grupo " + gX + " está excluído no envio e ativo neste aparelho" };
+    novosX[gX] = JSON.parse(JSON.stringify(obj(remX[gX]) || {})); novosX[gX].herdado = true; res.excluidos.push(gX);
+  }
+  var saida = [];
+  for(var k = 0; k < (fotos || []).length; k++){
+    var f = fotos[k], gf = grupoDaFoto(f);
+    if(!gf){ saida.push(f); continue; }
+    if(remX[gf] && !rem[gf]){ res.fotosFora++; continue; }          /* grupo excluído pelo outro líder: a foto não vem */
+    var dono = rem[gf] ? ok(rem[gf].pecas) : null;
+    if(!dono || !dono.length) return { parar: "foto em grupo (" + (f.nome || gf) + ") de um grupo que o envio não cadastra" };
+    f.grupo = gf; f.peca = "grupo-" + gf; f.pecas = dono.slice(); saida.push(f);
+  }
+  return { novos: novos, novosX: novosX, fotos: saida, escrever: !!(res.novos.length || res.excluidos.length), resumo: res };
+}
+/* grava os grupos herdados JUNTANDO com o que o aparelho tem AGORA (relido na hora: outra aba pode ter criado um grupo
+   durante o download). Colisão nova -> erro, sem gravar. -> o valor anterior das duas chaves, para desfazer. */
+function gravarGruposHerdados(chave, gh){
+  if(!gh.escrever) return null;
+  var antes = { g: localStorage.getItem(chave + ":grupos"), x: localStorage.getItem(chave + ":grupos-excluidos") }, t = { antes: antes, g: [], x: [] };
+  var aqui = lerGruposAqui(chave);
+  if(!aqui) throw new Error("a lista de grupos de foto deste aparelho não dá para ler");
+  Object.keys(gh.novos).forEach(function(g){
+    if(aqui.x[g] || (aqui.g[g] && JSON.stringify((aqui.g[g].pecas || []).slice().sort()) !== JSON.stringify(gh.novos[g].pecas.slice().sort())))
+      throw new Error("o grupo " + g + " mudou neste aparelho durante a herança");
+    if(!aqui.g[g]){ aqui.g[g] = gh.novos[g]; t.g.push(g); }
   });
-  Object.keys(remX).forEach(function(g){ if(!/^G\d+$/.test(g) || gl[g] || gx[g]) return; gx[g] = JSON.parse(JSON.stringify(obj(remX[g]) || {})); gx[g].herdado = true; res.excluidos.push(g); });
-  var saida = (fotos || []).filter(function(f){
-    var g = grupoDaFoto(f); if(!g) return true;
-    if(!mapa[g]){ res.fotosFora++; return false; }
-    f.grupo = mapa[g]; f.peca = "grupo-" + mapa[g]; f.pecas = gl[mapa[g]].pecas.slice(); return true;
-  });
-  return { grupos: gl, excluidos: gx, fotos: saida, resumo: temGrupo || res.novos.length ? res : null };
+  Object.keys(gh.novosX).forEach(function(g){ if(aqui.g[g]) throw new Error("o grupo " + g + " mudou neste aparelho durante a herança"); if(!aqui.x[g]){ aqui.x[g] = gh.novosX[g]; t.x.push(g); } });
+  try{ localStorage.setItem(chave + ":grupos", JSON.stringify(aqui.g));
+       localStorage.setItem(chave + ":grupos-excluidos", JSON.stringify(aqui.x)); }
+  catch(e){   /* cota cheia no meio: as duas chaves voltam ao que eram agora há pouco (nada fica pela metade) */
+    try{ if(antes.g === null) localStorage.removeItem(chave + ":grupos"); else localStorage.setItem(chave + ":grupos", antes.g);
+         if(antes.x === null) localStorage.removeItem(chave + ":grupos-excluidos"); else localStorage.setItem(chave + ":grupos-excluidos", antes.x); }catch(e2){}
+    throw e;
+  }
+  t.vg = {}; t.g.forEach(function(g){ t.vg[g] = JSON.stringify(aqui.g[g]); });
+  t.vx = {}; t.x.forEach(function(g){ t.vx[g] = JSON.stringify(aqui.x[g]); });
+  return t;
+}
+/* fotos falharam: tira SÓ o que esta herança pôs e que continua igual (Codex v2: um G08 criado por outra aba nesse
+   meio-tempo fica) */
+function desfazerGruposHerdados(chave, t){
+  if(!t) return;
+  try{
+    var aqui = lerGruposAqui(chave); if(!aqui) return;
+    t.g.forEach(function(g){ if(aqui.g[g] && JSON.stringify(aqui.g[g]) === t.vg[g]) delete aqui.g[g]; });
+    t.x.forEach(function(g){ if(aqui.x[g] && JSON.stringify(aqui.x[g]) === t.vx[g]) delete aqui.x[g]; });
+    if(t.antes.g === null && !Object.keys(aqui.g).length) localStorage.removeItem(chave + ":grupos"); else localStorage.setItem(chave + ":grupos", JSON.stringify(aqui.g));
+    if(t.antes.x === null && !Object.keys(aqui.x).length) localStorage.removeItem(chave + ":grupos-excluidos"); else localStorage.setItem(chave + ":grupos-excluidos", JSON.stringify(aqui.x));
+  }catch(e){}
+}
+/* depois da herança, o aparelho tem SÓ os grupos do envio? (para certificar "Tudo enviado") */
+function gruposSoDoEnvio(chave, env){
+  var aqui = lerGruposAqui(chave); if(!aqui) return false;
+  var rem = (env.grupos && typeof env.grupos === "object") ? env.grupos : {}, remX = (env.gruposExcluidos && typeof env.gruposExcluidos === "object") ? env.gruposExcluidos : {};
+  var ok = function(l){ return (Array.isArray(l) ? l : []).slice().sort().join("|"); };
+  /* Codex v2: nos DOIS sentidos (o aparelho tem exatamente os grupos e os excluídos do envio) */
+  var mesmas = function(a, b){ var ka = Object.keys(a).sort(), kb = Object.keys(b).sort(); return ka.join() === kb.join(); };
+  return mesmas(aqui.g, rem) && mesmas(aqui.x, remX)
+      && Object.keys(aqui.g).every(function(g){ return rem[g] && ok(rem[g].pecas) === ok(aqui.g[g].pecas); });
 }
 function herdarObra(o, info, deps, aoProgresso){
   if(!info) return Promise.resolve({ herdou: false, motivo: "planta sem adaptador" });
@@ -1073,9 +1151,13 @@ function herdarObra(o, info, deps, aoProgresso){
         /* 10/12/2026: foto em grupo (1.06) — os grupos do último envio entram na lista do aparelho e cada foto de grupo
            leva o grupo e as peças (sem isso o líder novo via a peça feita, mas sem o cartão do grupo) */
         var gh = gruposHerdados(info.chave, env, fotos);
+        /* Codex 10/12: colisão de número de grupo ou dado incompleto -> PARA antes de gravar qualquer coisa */
+        if(gh.parar) throw new Error("não juntei: " + gh.parar + ". Fale com o Gustavo.");
         fotos = gh.fotos;
-        /* 1º as fotos: se falharem, nada de peças (igual ao RECUPERAR da planta) */
-        return gravarFotosNaPlanta(info.banco, fotos).then(function(nf){
+        /* 1º os grupos (juntando com o que o aparelho tem agora), 2º as fotos; se as fotos falharem, os grupos voltam
+           ao que eram e nada de peças (igual ao RECUPERAR da planta) */
+        var gAntes = gravarGruposHerdados(info.chave, gh);
+        return gravarFotosNaPlanta(info.banco, fotos).catch(function(e){ desfazerGruposHerdados(info.chave, gAntes); throw e; }).then(function(nf){
           var d = null; try{ d = JSON.parse(localStorage.getItem(info.chave) || "null"); }catch(e){}
           if(!d || typeof d !== "object") d = { v: 1, lider: "", reg: {}, ocultos: {} };
           var agora = new Date().toISOString(), ocAqui = null;
@@ -1086,8 +1168,6 @@ function herdarObra(o, info, deps, aoProgresso){
                     em: agora, modo: temDados ? "juntou" : "herdou", pecas: temDados ? np : m.pecas, ocs: temDados ? jo.n : m.ocs, fotos: nf };
           localStorage.setItem(info.chave, JSON.stringify(d));
           localStorage.setItem(info.chave + ":oc", JSON.stringify(jo.oc));
-          if(gh.grupos){ localStorage.setItem(info.chave + ":grupos", JSON.stringify(gh.grupos));
-                         localStorage.setItem(info.chave + ":grupos-excluidos", JSON.stringify(gh.excluidos)); }
           h.grupos = gh.resumo;
           /* 03/12/2026 (teste do Gustavo, Farroupilha): no aparelho VAZIO tudo o que veio JÁ está no SharePoint (é o
              envio do líder anterior). Sem isto a planta mostrava "6 peça(s) e 4 ocorrência(s) depois do último envio" e a
@@ -1101,6 +1181,7 @@ function herdarObra(o, info, deps, aoProgresso){
           var sAgora = estadoGuardado(o.id), lst = [];
           try{ lst = JSON.parse(localStorage.getItem(info.chave + ":envios") || "[]") || []; }catch(e){ lst = null; }
           var soRemoto = Array.isArray(lst) && !lst.length && !temDados && resumoDados(d.reg, jo.oc) === resumoSoDoEnvio(env)
+                         && gruposSoDoEnvio(info.chave, env)   /* Codex 10/12: grupo local que o envio não tem = não certifica */
                          && !Object.keys(pendentesDe(sAgora)).length && !sAgora.lote && !sAgora.confirmado;
           h.certificado = soRemoto;
           localStorage.setItem(info.chave + ":herdado", JSON.stringify(h));
@@ -1125,7 +1206,8 @@ function herdarObra(o, info, deps, aoProgresso){
         });
       });
     });
-    return temDados ? tentativa.catch(function(e){ return { herdou: false, motivo: "aparelho já tem dados; não juntou agora (" + (e && e.message || e) + ")" }; }) : tentativa;
+    /* 10/12/2026: "não juntei" (grupo de foto em conflito) não é falha de rede: repetir não resolve, o líder precisa saber */
+    return temDados ? tentativa.catch(function(e){ if(/^não juntei:/.test(e && e.message || "")) throw e; return { herdou: false, motivo: "aparelho já tem dados; não juntou agora (" + (e && e.message || e) + ")" }; }) : tentativa;
   });
 }
 

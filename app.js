@@ -826,6 +826,10 @@ function abrirObra(o, opc){
         : "<b>Você continuou a obra de onde " + esc(h.de || h.autor || "o líder anterior") + " parou.</b><br>" + h.pecas + " peça(s) marcada(s), "
         + h.ocs + " ocorrência(s) e " + h.fotos + " foto(s) vieram para este aparelho. As fotos já estão enviadas: não precisa tirar de novo.", "ok",
         [{ txt: "OK", fn: function(){ aviso(null); } }]);
+    } else if(h && h.erro && /^não juntei:/.test(h.erro)){
+      /* 10/12/2026 (Codex): grupo de foto com o mesmo número e outras peças etc. Não é falta de sinal: nada foi gravado */
+      aviso("<b>Não juntei o que o outro líder fez nesta obra.</b> " + esc(h.erro.replace(/^não juntei: /, "").replace(/\. Fale com o Gustavo\.$/, ".").replace(/^./, function(c){ return c.toUpperCase(); })) + "<br>O que já estava neste aparelho continua igual. Pode continuar marcando, mas <b>avise o Gustavo antes do próximo ENVIAR</b>.", "erro",
+        [{ txt: "OK", fn: function(){ aviso(null); } }]);
     } else if(h && h.erro){
       aviso("<b>Não consegui trazer o que já foi feito nesta obra.</b> " + esc(h.erro) + "<br>Não marque nada ainda: feche, procure sinal e abra a obra de novo. Se continuar, avise o Gustavo.", "erro",
         [{ txt: "OK", fn: function(){ aviso(null); } }]);
@@ -841,6 +845,8 @@ function abrirObra(o, opc){
 function aviso(txt, tipo, botoes, prog){
   var a = $("aviso");
   if(!txt){ a.hidden = true; return; }
+  /* 10/12/2026: aviso com botão é para ficar (o "Agora você é o líder" some em 6 s e apagava junto o aviso da herança) */
+  if(botoes && botoes.length) clearTimeout(avisoTimer);
   a.className = tipo || ""; a.hidden = false; a.innerHTML = "<div></div>";
   a.firstChild.innerHTML = txt;
   if(prog != null){ var b = document.createElement("div"); b.className = "barra"; b.innerHTML = "<i></i>"; b.firstChild.style.width = Math.round(prog * 100) + "%"; a.appendChild(b); }
