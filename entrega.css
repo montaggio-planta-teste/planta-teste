@@ -108,12 +108,27 @@
 .en-vinc{display:flex;align-items:center;gap:14px;background:#e8eef5;border-radius:10px;padding:14px 16px;margin:12px 0}
 .en-vinc>div{min-width:0}.en-vinc span{display:block;color:#435970}.en-vinc strong{font-size:18px;overflow-wrap:anywhere}.en-vinc .en-link{margin-left:auto}
 .en-reg>div{min-width:0;flex:1}
-/* 22/12: peça feita em outro local, com os símbolos da 1.07 */
-.en-par{border:1px solid #c9d6e2;border-radius:12px;overflow:hidden;margin:12px 0}.en-par .en-vinc{margin:0;border-radius:0}.en-par .en-mapa{height:260px}
-.en-sim{flex:none;width:36px;height:42px}.en-sim text{font:700 12px system-ui,sans-serif;text-anchor:middle}
-#entrega .en-par .en-junta{margin:0;padding:10px 16px;border-top:1px solid #c9d6e2}
-.en-fpar{display:flex;gap:10px;flex-wrap:wrap}.en-fpar .en-sub{display:block;font-size:14px}
-.en-ocs{display:grid;gap:8px;max-height:44vh;overflow:auto}
+/* 22/12: peça feita em outro local, com os símbolos da 1.07 e o cartão do Retorno 4 do Codex */
+.en-par{background:#f1f6fb;border:1px solid #c3d3e2;border-radius:12px;padding:12px 14px;margin:12px 0}
+.en-dois-l{display:grid;grid-template-columns:minmax(0,1fr) 58px minmax(0,1fr);gap:10px;align-items:start}
+.en-rota{display:flex;align-items:center;gap:10px;min-height:56px}.en-rota>div{min-width:0}
+#entrega .en-rota span{display:block;font-size:16px;font-weight:700;color:#14324f}#entrega .en-rota strong{display:block;font-size:16px;font-weight:500;line-height:1.3;overflow-wrap:anywhere}
+.en-flecha{width:100%;height:32px;align-self:center}.en-flecha path{fill:none;stroke:#c2185b;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.en-sim{flex:none;width:44px;height:50px}.en-sim text{font:800 13px system-ui,sans-serif;text-anchor:middle}
+.en-pf{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}
+#entrega .en-pf .en-mini{position:relative;width:100%;height:88px;border-radius:8px;overflow:hidden}.en-pf .en-mini img{width:100%;height:100%;border-radius:0}
+.en-pf .en-mini span{position:absolute;left:0;right:0;bottom:0;background:#081825dd;color:#fff;text-align:center;font-size:14px;line-height:24px;font-weight:650}
+.en-pf i{display:grid;place-items:center;height:88px;border:1px dashed #829ab1;border-radius:8px;background:#fff;color:#435970;font:14px system-ui,sans-serif}
+.en-lado .en-sub{margin:6px 0!important}
+#entrega .en-par-pe{border-top:1px solid #cfdeeb;margin-top:8px;padding-top:4px}#entrega .en-par-pe .en-link{margin-left:14px}
+#entrega .en-par .en-junta{margin:6px 0 0}.en-fora{color:#784600;font-weight:650}
+.en-dois-m h3{margin:0 0 6px!important}#en-modal .en-dois-m .en-mapa{height:clamp(200px,36vh,360px)}
+.en-reg-par{display:block!important}.en-orig summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:650;color:#214f7b}
+.en-conta{background:#e8eef5;border-radius:10px;padding:12px 16px;margin:12px 0;display:flex;flex-wrap:wrap;gap:2px 10px}.en-conta small{flex-basis:100%;font-size:14px;color:#435970}
+.en-sug{grid-column:1/-1;display:flex;align-items:center;gap:14px;background:#e8eef5;border-radius:10px;padding:10px 12px;margin-top:10px}
+.en-sug>div:nth-child(2){flex:1;min-width:0}.en-sug span{display:block;font-size:14px;color:#435970}.en-sug strong{overflow-wrap:anywhere}.en-sug-f{display:flex;gap:6px}.en-sug-f img{width:92px;height:70px;object-fit:cover;border-radius:7px}
+#entrega .en-ocs button.on{box-shadow:inset 0 0 0 2px #c2185b}
+.en-ocs{display:grid;gap:8px;max-height:36vh;overflow:auto}
 #entrega .en-ocs button{display:flex;gap:14px;align-items:center;text-align:left;background:#fff;border:1px solid #829ab1;border-radius:10px;padding:8px 12px;color:#0b1a2b;min-height:76px}
 .en-ocs img,.en-ocs i{flex:none;width:84px;height:60px;object-fit:cover;border-radius:7px;background:#e8eef5;display:grid;place-items:center;font:14px system-ui,sans-serif;color:#435970}.en-reg .en-vinc strong{font-size:16px}
 .en-incluir{display:flex;align-items:center;gap:10px;min-height:50px;font-weight:650;cursor:pointer}.en-incluir input{width:22px;height:22px;accent-color:#156f35}
@@ -139,4 +154,4 @@
 .en-etapas>nav i{width:28px;height:28px;font-size:14px}
 .en-etapas>nav small{font-size:14px}
 .en-etapas>article,.en-folha{padding:20px}}
-@media(max-width:640px){.en-abas{grid-template-columns:1fr 1fr}.en-vinc{flex-wrap:wrap}.en-onde{grid-template-columns:1fr}.en-etapas>nav{grid-template-columns:1fr 1fr!important}.en-topo label{font-size:0;gap:0}.en-oq,.en-tres{grid-template-columns:1fr}.en-etapas>article,.en-folha{padding:16px}}
+@media(max-width:640px){.en-abas{grid-template-columns:1fr 1fr}.en-dois-l{grid-template-columns:1fr}.en-flecha{transform:rotate(90deg);width:44px;justify-self:center}.en-sug{flex-wrap:wrap}.en-onde{grid-template-columns:1fr}.en-etapas>nav{grid-template-columns:1fr 1fr!important}.en-topo label{font-size:0;gap:0}.en-oq,.en-tres{grid-template-columns:1fr}.en-etapas>article,.en-folha{padding:16px}}

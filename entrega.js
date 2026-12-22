@@ -167,6 +167,7 @@
       var k = contas(o); if(k.bloq.length) throw new Error(k.bloq[0]);
       fin = { em: new Date().toISOString(), por: quem(), fotos: nf };
       var s = JSON.parse(JSON.stringify(k.s)); s.finalizada = fin; delete s.liberada; delete s.desfeita; k.s = s;
+      k.ocs.forEach(function(c){ if(c.junto) s.oc[c.id] = { juntoCom: c.junto.id, anterior: s.oc[c.id] || null }; });
       var d = new Date(), p2 = function(n){ return ("0" + n).slice(-2); }, slug = function(x){ return String(x || "").normalize("NFD").replace(/[^A-Za-z0-9-]+/g, "").slice(0, 40); };
       var nome = "ENTREGA-FINALIZADA_" + slug(o.codigo) + "_" + slug(nomeObra(o)) + "_" + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + "-" + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds()) + ".json";
       var corpo = { formato: "entrega-final", v: 1, titulo: "Envio especial de finalização da obra", obra: o.id, codigo: o.codigo || "", nome: nomeObra(o), finalizada: fin,
@@ -190,7 +191,8 @@
   }
   function adotarFinal(o, f){
     var s = estado(o); if(!f || (s.finalizada && s.finalizada.em >= f.finalizada.em) || (s.desfeita && s.desfeita >= f.finalizada.em)) return;
-    salvar(o, Object.assign({}, f.respostas, { finalizada: f.finalizada }));
+    var r = JSON.parse(JSON.stringify(f.respostas)); Object.keys(r.oc || {}).forEach(function(q){ if(r.oc[q].juntoCom){ if(r.oc[q].anterior) r.oc[q] = r.oc[q].anterior; else delete r.oc[q]; } });   /* na tela, volta como era: separar continua possível */
+    salvar(o, Object.assign({}, r, { finalizada: f.finalizada }));
   }
 
   /* ---------- pedaço da planta ao lado do item (22/12) ----------
@@ -209,6 +211,11 @@
     s.appendChild(g); return g;
   }
   function escalar(s, u){   /* u = unidades da planta por pixel */
+    var P = s._par;   /* anel e pino quase no mesmo lugar: afasta os símbolos e liga cada um ao ponto exato */
+    if(P){ var perto = Math.hypot(P.A.x - P.B.x, P.A.y - P.B.y) / u < 46, k = perto ? 44 * u : 0, mx = (P.A.x + P.B.x) / 2;
+      P.a.x = perto ? mx - k : P.A.x; P.a.y = P.A.y - k; P.b.x = perto ? mx + k : P.B.x; P.b.y = P.B.y - (perto ? k * 0.7 : 0);
+      P.g.style.display = perto ? "" : "none"; s.setAttribute("data-perto", perto ? "1" : "");
+      [[P.a, P.A], [P.b, P.B]].forEach(function(x, i){ var l = P.g.children[i], q = P.g.children[i + 2]; l.setAttribute("x1", x[0].x); l.setAttribute("y1", x[0].y); l.setAttribute("x2", x[1].x); l.setAttribute("y2", x[1].y); q.setAttribute("cx", x[1].x); q.setAttribute("cy", x[1].y); q.setAttribute("r", 4 * u); }); }
     [].forEach.call(s.querySelectorAll(".en-anel,.en-pino"), function(g){ g.setAttribute("transform", "translate(" + g._p.x + " " + g._p.y + ") scale(" + u + ")"); });
     [].forEach.call(s.querySelectorAll(".en-seta"), function(g){
       var a = g._a, b = g._b, L = Math.hypot(b.x - a.x, b.y - a.y) || 1, x = (b.x - a.x) / L, y = (b.y - a.y) / L, i = Math.min(L * 0.3, 16 * u), c = Math.min(L * 0.4, 13 * u), w = 6.5 * u, f = L - Math.min(L * 0.1, 3 * u), l = g.firstChild;
@@ -246,16 +253,19 @@
       if(oc){ px = oc.x; py = oc.y; }
       else { if(!el) return; var bb = el.getBBox(), m = s.getCTM().inverse().multiply(el.getCTM()), p = s.createSVGPoint(); p.x = bb.x + bb.width / 2; p.y = bb.y + bb.height / 2; p = p.matrixTransform(m); px = p.x; py = p.y;
         r = Math.max(r, Math.max(bb.width, bb.height) * 0.7); el.classList.add("sel"); }
-      var par = cx.hasAttribute("data-par") && contas(E.obra).ocs.filter(function(y){ return y.id === id; })[0], A = null, B = null;
-      if(par){ var o1 = par.ori, o2 = par.loc;
-        A = pontoOc(d, s, o1.x); B = o2 ? (o2.x.area === o1.x.area || nomesAreas().length < 2 ? pontoOc(d, s, o2.x) : null) : centro(d, s, par.r.peca); }
-      if(A && B){ seta(d, s, A, B, ROSA); ponto(d, s, "anel", A, o1.x.n, ROSA); ponto(d, s, "pino", B, o2 ? o2.x.n : o1.x.n, ROSA);
+      var par = cx.hasAttribute("data-par") && contas(E.obra).ocs.filter(function(y){ return y.id === cx.getAttribute("data-par"); })[0], lado = cx.getAttribute("data-lado"), A = null, B = null;
+      if(par && !lado){ A = pontoOc(d, s, par.ori.x); B = par.loc ? pontoOc(d, s, par.loc.x) : centro(d, s, par.r.peca); }
+      if(A && B){ var g = d.createElementNS("http://www.w3.org/2000/svg", "g"); g.innerHTML = '<line/><line/><circle style="fill:' + ROSA + ';stroke:none"/><circle style="fill:' + ROSA + ';stroke:none"/>';
+        [0, 1].forEach(function(q){ g.children[q].setAttribute("style", "stroke:#435970;stroke-width:2px;stroke-dasharray:5 4;vector-effect:non-scaling-stroke"); }); s.appendChild(g);
+        var P = s._par = { A: A, B: B, a: { x: A.x, y: A.y }, b: { x: B.x, y: B.y }, g: g };
+        seta(d, s, P.a, P.b, ROSA); ponto(d, s, "anel", P.a, par.ori.x.n, ROSA); ponto(d, s, "pino", P.b, par.loc ? par.loc.x.n : "●", ROSA);
         px = (A.x + B.x) / 2; py = (A.y + B.y) / 2; r = Math.max(r * 0.8, Math.abs(A.x - B.x) / 9, Math.abs(A.y - B.y) / 8); }
+      else if(par){ var q1 = oc ? pontoOc(d, s, oc) : { x: px, y: py }; px = q1.x; py = q1.y; ponto(d, s, lado === "loc" ? "pino" : "anel", q1, lado === "loc" && !par.loc ? "●" : (lado === "loc" ? par.loc : par.ori).x.n, ROSA); }
       else if(oc) ponto(d, s, "pino", { x: px, y: py }, oc.n, ROSA);
       else {
         var c = d.createElementNS("http://www.w3.org/2000/svg", "circle"); c.setAttribute("cx", px); c.setAttribute("cy", py); c.setAttribute("r", r); c.setAttribute("id", "en-alvo");
         c.setAttribute("style", "fill:none;stroke:#a65a00;stroke-width:6px;vector-effect:non-scaling-stroke"); s.appendChild(c); }
-      cx.setAttribute("data-simbolos", A && B ? "par" : oc ? "pino" : "peca");
+      cx.setAttribute("data-simbolos", A && B ? "par" : par ? lado || "origem" : oc ? "pino" : "peca");
       base = { x: px, y: py, w: r * 14, h: r * 14, max: Math.max(W, H) * 1.05 / (r * 14), cx: vb.x + W / 2, cy: vb.y + H / 2 }; enq(); cx.setAttribute("data-pronto", "1");
     };
     var bs = document.createElement("div"); bs.className = "en-mapa-bt";
@@ -285,13 +295,15 @@
       function marca(id, x, y, cor){ var c = d.getElementById(id); if(!c){ c = d.createElementNS("http://www.w3.org/2000/svg", "circle"); c.id = id; s.appendChild(c); }
         c.setAttribute("cx", x); c.setAttribute("cy", y); c.setAttribute("r", Math.max(W, H) / 60); c.setAttribute("style", "fill:none;stroke:" + cor + ";stroke-width:6px;vector-effect:non-scaling-stroke;pointer-events:none"); }
       var eu = cx.getAttribute("data-id"), meu = aqui ? pontoOc(d, s, oc) : null;
-      juntaveis(eu).forEach(function(y){ if(areaDaOc(y.id) !== i) return; var q = pontoOc(d, s, y.x); if(!q) return; ponto(d, s, "pino", q, y.x.n, "#435970"); pinos.push({ id: y.id, x: q.x, y: q.y }); });
+      juntaveis(eu).forEach(function(y){ if(areaDaOc(y.id) !== i) return; var q = pontoOc(d, s, y.x); if(!q) return; var g = ponto(d, s, "pino", q, y.x.n, "#435970"); pinos.push({ id: y.id, x: q.x, y: q.y, g: g }); });
+      cx._acende = function(id){ pinos.forEach(function(q){ q.g.firstChild.style.fill = q.id === id ? ROSA : "#435970"; if(q.id === id) s.appendChild(q.g); }); };
       if(meu) ponto(d, s, "anel", meu, oc.n, ROSA).id = "en-origem";
       v = meu ? { x: meu.x, y: meu.y, w: l, h: l } : { x: vb.x + W / 2, y: vb.y + H / 2, w: Math.max(W, H), h: Math.max(W, H) }; 
       /* a ocorrência provável (fala em troca ou outro local) já aparece inteira ao abrir */
       var pv = meu && pinos.filter(function(q){ return /outr[oa]s? (local|lugar)|trocad/i.test(E.vis.oc[q.id].txt || ""); })[0];
       if(pv){ var lado = Math.max(Math.abs(pv.x - meu.x), Math.abs(pv.y - meu.y)) * 1.7; if(lado < Math.max(W, H) * 0.6){ v.x = (pv.x + meu.x) / 2; v.y = (pv.y + meu.y) / 2; v.w = v.h = Math.max(l, lado); } }
       v0 = Object.assign({}, v); enq();
+      if(pv){ cx._acende(pv.id); achou([pv.id], "", true); }
       var a = null;
       d.addEventListener("pointerdown", function(e){ if(a) return; a = { id: e.pointerId, x: e.clientX, y: e.clientY, vx: v.x, vy: v.y, moveu: false }; e.preventDefault(); });
       d.addEventListener("pointermove", function(e){ if(!a || e.pointerId !== a.id) return; var dx = e.clientX - a.x, dy = e.clientY - a.y;
@@ -451,14 +463,36 @@
     return contas(E.obra).ocs.filter(function(y){ return y.id !== id && !y.par && !y.junto && !(eu.peca && eu.peca === y.x.peca); }).sort(function(a, b){ return f(b) - f(a) || a.x.n - b.x.n; });
   }
   /* mapa = mostra o desenho (só na conferência; nas listas o texto basta) */
-  function vinculo(c, mudar, mapa_){
-    var l = c.par ? ondeTxt(c.loc) : localTxt(c.r), noMapa = mapa_ && (c.par || c.r.peca);
-    return '<div class="en-par">' + '<div class="en-vinc">' + simbolo("anel", c.ori.x.n) + '<div><span>Peça no projeto · OC ' + h(c.ori.x.n) + '</span><strong>' + h(ondeTxt(c.ori)) + '</strong></div><b aria-label="feita em">→</b>' + simbolo("pino", c.par ? c.loc.x.n : c.ori.x.n)
-      + '<div><span>Feita aqui' + (c.par ? " · OC " + h(c.loc.x.n) : "") + '</span><strong>' + h(l) + '</strong></div>' + (mudar ? '<button type="button" class="en-link" data-local="1">Alterar</button>' : "") + '</div>'
-      + (noMapa ? '<div class="en-mapa" data-mapa="oc" data-par="1" data-id="' + h(c.id) + '"></div>' : "")
-      + (c.par ? '<p class="en-junta">As duas ocorrências contam como <b>um serviço só</b>.</p>' : "") + '</div>';
+  /* cartão do Retorno 4 do Codex: peça no projeto -> local real, com ANTES e DEPOIS de cada ponto */
+  function etapaFoto(f){ return typeof Nucleo.etapaDaFotoOc === "function" ? Nucleo.etapaDaFotoOc(f) : null; }
+  function duasFotos(y){
+    if(!E.fotos && !y.fotos.length) return '<p class="en-sub">Fotos não buscadas.</p>';
+    if(!y.fotos.length) return '<p class="en-sub">Sem foto.</p>';
+    var a = y.fotos.filter(function(f){ return etapaFoto(f) === "ANTES"; })[0], b = y.fotos.filter(function(f){ return etapaFoto(f) === "DEPOIS"; }).slice(-1)[0], n = (a ? 1 : 0) + (b ? 1 : 0);
+    var l = n ? [a ? mini(a, "ANTES") : '<i>Sem ANTES</i>', b ? mini(b, "DEPOIS") : '<i>Sem DEPOIS</i>'] : y.fotos.slice(0, 2).map(function(f, i){ return mini(f, "Foto " + (i + 1)); });
+    return '<div class="en-pf">' + l.join("") + '</div>' + (y.fotos.length > (n || 2) ? btFotos(y.id, y.fotos.length) : "");
   }
-  function fotosPar(c){ return c.par ? '<div class="en-fpar">' + [[c.ori, "Peça no projeto"], [c.loc, "Local real"]].map(function(a){ return '<div><span class="en-sub">' + a[1] + ' · OC ' + h(a[0].x.n) + '</span>' + btFotos(a[0].id, a[0].fotos.length) + '</div>'; }).join("") + '</div>' : btFotos(c.id, c.fotos.length); }
+  function semAba(c, tx){ return abasDoPar(c) ? tx : String(tx).replace(/ · aba .*$/, ""); }
+  function abasDoPar(c){ var a = c.ori.x.area, b = c.par ? c.loc.x.area : (E.pecas[c.r.peca] || {}).a; return nomesAreas().length > 1 && a && b && a !== b ? [a, b] : null; }
+  function vinculo(c, mudar){
+    var ab = abasDoPar(c), ladoH = function(tipo, n, rot, tx, fotos){ return '<div class="en-lado"><div class="en-rota">' + simbolo(tipo, n) + '<div><span>' + rot + '</span><strong>' + h(tx) + '</strong></div></div>' + fotos + '</div>'; };
+    return '<div class="en-par"><div class="en-dois-l">' + ladoH("anel", c.ori.x.n, (c.ori.x.peca ? 'Peça no projeto' : 'Ocorrência') + ' · OC ' + h(c.ori.x.n), (ab && c.par ? "Aba " + ab[0] + " · " : "") + semAba(c, ondeTxt(c.ori)), duasFotos(c.ori))
+      + '<svg class="en-flecha" viewBox="0 0 70 30" role="img" aria-label="feita em"><path d="M4 15H62M49 4L63 15L49 26"/></svg>'
+      + ladoH("pino", c.par ? c.loc.x.n : "●", 'Local real' + (c.par ? " · OC " + h(c.loc.x.n) : c.r.peca ? "" : " · fora da planta"), (ab && c.par ? "Aba " + ab[1] + " · " : "") + semAba(c, c.par ? ondeTxt(c.loc) : localTxt(c.r)), c.par ? duasFotos(c.loc) : '<p class="en-sub">Sem outra ocorrência. As fotos estão na OC ' + h(c.ori.x.n) + '.</p>') + '</div>'
+      + '<div class="en-linha en-entre en-par-pe"><b>' + (c.par ? "2 ocorrências · 1 serviço" : "1 ocorrência · 1 serviço") + '</b><span><button type="button" class="en-link" data-ver-par="' + h(c.id) + '">Ver planta</button>' + (mudar ? '<button type="button" class="en-link" data-local="1">Alterar</button>' : "") + '</span></div>'
+      + (c.par && c.r.destino === "fora" ? '<p class="en-junta en-fora">As duas ocorrências ficam fora do relatório.</p>' : "") + '</div>';
+  }
+  function verPar(id){
+    var c = contas(E.obra).ocs.filter(function(y){ return y.id === id; })[0]; if(!c) return; fecharLocal();
+    var ab = abasDoPar(c), cx = function(lado){ var peca = lado === "loc" && !c.par, x = lado === "loc" ? c.loc : c.ori; return '<div class="en-onde-m"><div class="en-mapa" data-mapa="' + (peca ? "peca" : "oc") + '" data-id="' + h(peca ? c.r.peca : x.id) + '" data-par="' + h(c.id) + '"' + (lado ? ' data-lado="' + lado + '"' : "") + '></div></div>'; };
+    var m = document.createElement("div"); m.id = "en-modal";
+    m.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Peça do projeto e local real"><div class="en-linha en-entre"><h2>Peça do projeto → local real</h2><button type="button" class="en-link" id="en-m-cancelar">Fechar</button></div>'
+      + (ab ? '<div class="en-dois-l en-dois-m"><div><h3>Aba ' + h(ab[0]) + '</h3>' + cx("ori") + '</div><svg class="en-flecha" viewBox="0 0 70 30" aria-hidden="true"><path d="M4 15H62M49 4L63 15L49 26"/></svg><div><h3>Aba ' + h(ab[1]) + '</h3>' + cx("loc") + '</div></div><p class="en-sub">Abas diferentes. A seta liga os registros, sem indicar distância.</p>'
+        : c.par || c.r.peca ? cx("") + '<p class="en-sub">O anel mostra a peça no projeto. O pino mostra onde o serviço foi feito.</p>'
+        : cx("ori") + '<p class="en-sub">O anel mostra a peça no projeto. Local real, fora da planta: <b>' + h(localTxt(c.r)) + '</b></p>') + '</div>';
+    $e("entrega").appendChild(m); $e("en-m-cancelar").onclick = fecharLocal; m.onclick = function(e){ if(e.target === m) fecharLocal(); };
+    m.querySelectorAll("[data-mapa]").forEach(mapa);
+  }
   function fecharLocal(){ var m = $e("en-modal"); if(m) m.remove(); }
   function abrirLocal(c, aba, escolher){
     fecharLocal();
@@ -468,25 +502,36 @@
       + '<div class="en-abas">' + [[0, "Planta"], [3, "Outra ocorrência"], [1, "Buscar código"], [2, "Fora da planta"]].map(function(x){ return '<button type="button" data-aba="' + x[0] + '" class="' + (x[0] === aba ? "on" : "") + '">' + x[1] + '</button>'; }).join("") + '</div>'
       + (aba === 0 ? '<div class="en-linha en-entre en-m-dica"><p class="en-sub">Toque na peça ou no pino de outra ocorrência.' + (i === areaDaOc(c.id) ? " O anel rosa é a OC " + h(c.x.n) + "." : "") + '</p>' + (ns.length > 1 ? '<select id="en-area" aria-label="Aba da planta">' + ns.map(function(n, j){ return '<option value="' + j + '"' + (j === i ? " selected" : "") + '>' + h(n) + '</option>'; }).join("") + '</select>' : "") + '</div>'
           + '<div class="en-onde-m"><div class="en-mapa" data-escolher="1" data-area-i="' + i + '" data-id="' + h(c.id) + '"></div></div>'
-        : aba === 3 ? '<p class="en-sub">Se outra ocorrência mostra o local onde esta peça foi feita, junte as duas. Vira um serviço só.</p><div class="en-ocs">' + (juntaveis(c.id).map(function(y){
+        : aba === 3 ? '<p class="en-sub">Se outra ocorrência mostra o local onde esta peça foi feita, junte as duas. Toque para conferir.</p><div class="en-ocs">' + (juntaveis(c.id).map(function(y){
             return '<button type="button" data-par-oc="' + h(y.id) + '">' + (y.fotos.length ? '<img alt="" data-fo="' + h(y.id) + '">' : '<i>sem foto</i>') + '<span><b>OC ' + h(y.x.n) + '</b> <small>' + h(y.x.dia ? dia(y.x.dia) : "") + '</small><br>' + h(y.x.txt || "(sem texto)") + '</span></button>'; }).join("") || '<p class="en-sub">Não há outra ocorrência para juntar.</p>') + '</div>'
         : aba === 1 ? '<input type="search" id="en-peca-busca" class="en-campo" placeholder="Código, tipo ou estrutura (ex.: 3D3E7)" aria-label="Procurar peça">'
         : '<p class="en-sub">Descreva um local que o ADM possa identificar.</p><textarea id="en-local-txt" rows="3" maxlength="120" aria-label="Descrição do local" placeholder="Ex.: rua 12, módulo 3, nível 2">' + h(r.localTxt || "") + '</textarea><button type="button" class="en-bt" id="en-local-ok">Usar este local</button>')
       + '<div id="en-cand" class="en-cand" role="status"></div></div>';
     $e("entrega").appendChild(m); cand = $e("en-cand");
     function usar(peca, txt, par){ fecharLocal(); escolher(peca, txt, par); }
-    function mostrar(ids, nada, tit){
-      cand.innerHTML = ids.length ? '<h3>' + tit + '</h3>' + ids.map(function(id){ return '<button type="button" class="en-bt sec" data-peca="' + h(id) + '">' + h(E.vis.oc && E.vis.oc[id] ? "Juntar com a " + rotOc(id) : rotPeca(id).replace(/ · aba .*$/, "")) + '</button>'; }).join("") : nada ? '<p class="en-sub">' + h(nada) + '</p>' : "";
-      cand.querySelectorAll("[data-peca]").forEach(function(y){ y.onclick = function(){ var v = y.getAttribute("data-peca"); if(E.vis.oc && E.vis.oc[v]) usar(null, null, v); else usar(v); }; });
+    /* a ocorrência tocada (ou a provável) vira um cartão com foto; só junta quando o líder toca no botão */
+    function sugerir(id, provavel){
+      var y = contas(E.obra).ocs.filter(function(z){ return z.id === id; })[0]; if(!y) return "";
+      return '<div class="en-sug"><div class="en-sug-f">' + y.fotos.slice(aba === 3 ? 0 : -1).slice(-2).map(function(f, i){ return '<img alt="' + h(etapaFoto(f) || "foto") + '" data-blob="' + h(id) + '|' + y.fotos.indexOf(f) + '">'; }).join("") + '</div><div><span>' + (provavel ? "Possível par · " : "") + 'OC ' + h(y.x.n) + (y.x.dia ? " · " + h(dia(y.x.dia)) : "") + '</span><strong>' + h(y.x.txt || "(sem texto)") + '</strong><span>Juntar conta como um serviço só.</span></div><button type="button" class="en-bt" data-juntar="' + h(id) + '">Juntar com a OC ' + h(y.x.n) + '</button></div>';
+    }
+    function ligarSug(){
+      cand.querySelectorAll("[data-juntar]").forEach(function(y){ y.onclick = function(){ usar(null, null, y.getAttribute("data-juntar")); }; });
+      cand.querySelectorAll("[data-blob]").forEach(function(g){ var q = g.getAttribute("data-blob").split("|"), f = fotosDe(q[0])[+q[1]]; if(!f || !f.blob){ g.remove(); return; } g.src = URL.createObjectURL(f.blob); g.onload = function(){ URL.revokeObjectURL(g.src); }; });
+    }
+    function mostrar(ids, nada, tit, provavel){
+      var os = ids.filter(function(id){ return E.vis.oc && E.vis.oc[id]; }); ids = ids.filter(function(id){ return os.indexOf(id) < 0; });
+      if(os.length === 1 && !ids.length){ cand.innerHTML = sugerir(os[0], provavel); ligarSug(); if(!provavel) cand.scrollIntoView({ block: "nearest" }); return; }
+      cand.innerHTML = os.map(function(id){ return sugerir(id); }).join("") + (ids.length ? '<h3>' + (os.length ? "Ou uma destas peças" : tit) + '</h3>' + ids.map(function(id){ return '<button type="button" class="en-bt sec" data-peca="' + h(id) + '">' + h(rotPeca(id).replace(/ · aba .*$/, "")) + '</button>'; }).join("") : !os.length && nada ? '<p class="en-sub">' + h(nada) + '</p>' : "");
+      cand.querySelectorAll("[data-peca]").forEach(function(y){ y.onclick = function(){ usar(y.getAttribute("data-peca")); }; }); ligarSug(); ids = ids.concat(os);
       if(ids.length) cand.scrollIntoView({ block: "nearest" });
     }
     $e("en-m-cancelar").onclick = fecharLocal;
     m.onclick = function(e){ if(e.target === m) fecharLocal(); };
     m.querySelectorAll("[data-aba]").forEach(function(x){ x.onclick = function(){ abrirLocal(c, +x.getAttribute("data-aba"), escolher); }; });
-    if(aba === 0){ mapaEscolher(m.querySelector("[data-escolher]"), function(ids, nada){ mostrar(ids, nada, ids.length === 1 ? "É esta?" : "Qual destas?"); });
+    if(aba === 0){ mapaEscolher(m.querySelector("[data-escolher]"), function(ids, nada, provavel){ if(!provavel){ var o1 = ids.filter(function(q){ return E.vis.oc && E.vis.oc[q]; })[0]; m.querySelector("[data-escolher]")._acende(o1); } mostrar(ids, nada, ids.length === 1 ? "É esta?" : "Qual destas?", provavel); });
       var a = $e("en-area"); if(a) a.onchange = function(){ E.areaEsc = +a.value; abrirLocal(c, 0, escolher); }; }
     else if(aba === 3){
-      m.querySelectorAll("[data-par-oc]").forEach(function(y){ y.onclick = function(){ usar(null, null, y.getAttribute("data-par-oc")); }; });
+      m.querySelectorAll("[data-par-oc]").forEach(function(y){ y.onclick = function(){ m.querySelectorAll("[data-par-oc]").forEach(function(z){ z.classList.toggle("on", z === y); }); mostrar([y.getAttribute("data-par-oc")], "", ""); }; });
       m.querySelectorAll("[data-fo]").forEach(function(g){ var f = fotosDe(g.getAttribute("data-fo")).slice(-1)[0]; if(!f || !f.blob) return; g.src = URL.createObjectURL(f.blob); g.onload = function(){ URL.revokeObjectURL(g.src); }; }); }
     else if(aba === 1){ var q = $e("en-peca-busca"); q.focus(); q.oninput = function(){ var w = q.value.trim().toLowerCase().split(/\s+/); if(w.join("").length < 2) return mostrar([]);
         var l = Object.keys(E.pecas).filter(function(id){ var n = rotPeca(id).toLowerCase(); return w.every(function(y){ return n.indexOf(y) >= 0; }); });
@@ -496,20 +541,21 @@
   function etapaOcs(k){
     var l = k.ocs; if(!l.length) return titulo("Validação das ocorrências", "Nenhuma ocorrência registrada nesta obra.") + '<div class="en-pe"><button type="button" class="en-bt" data-passo="2">Comentários especiais →</button></div>';
     var c = l.filter(function(x){ return x.id === E.oc; })[0] || l.filter(function(x){ return !x.revisada || x.precisaFoto; })[0] || l[0]; E.oc = c.id;
-    var x = c.x, r = c.r, peca = x.pecaRot || (x.peca ? rotPeca(x.peca) : ""), i = l.indexOf(c);
+    var x = c.x, r = c.r, peca = x.pecaRot || (x.peca ? rotPeca(x.peca) : ""), i = l.indexOf(c), noCartao = !!c.junto || (r.oq === "feitoem" && !!localTxt(r));
     var t = '<div class="en-linha en-entre"><h2>Validação das ocorrências</h2><b>' + k.nRev + " de " + l.length + ' revisadas</b></div><progress max="' + l.length + '" value="' + k.nRev + '"></progress>'
       + '<div class="en-oc" id="oc-' + h(c.id) + '"><div class="en-linha en-entre en-topo-oc"><div class="en-reg-oc"><span>OC ' + h(x.n) + " · " + h([x.dia ? dia(x.dia) : "", peca || "sem peça ligada"].filter(Boolean).join(" · ")) + '</span><p class="en-txt">' + h(x.txt || "(sem texto)") + '</p></div>'
       + '<select id="en-qual-oc" aria-label="Ocorrência">' + l.map(function(y){ return '<option value="' + h(y.id) + '"' + (y === c ? " selected" : "") + '>OC ' + h(y.x.n) + (y.revisada && !y.precisaFoto ? " ✓" : "") + '</option>'; }).join("") + '</select></div>'
-      + (c.fotos.length ? '<div class="en-minis">' + c.fotos.slice(0, 8).map(function(f, j){ var e = typeof Nucleo.etapaDaFotoOc === "function" ? Nucleo.etapaDaFotoOc(f) : null; return mini(f, e || "Foto " + (j + 1)); }).join("") + '</div>' : '<p class="en-sub">Sem foto.</p>')
-      + '<button type="button" class="en-link" data-ponto="1">' + (E.ponto ? "Esconder planta" : "Ver ponto na planta") + '</button>'
-      + (E.ponto ? cartaoMapa("oc", c.id, '<p class="en-sub">O círculo mostra onde a ocorrência foi marcada.</p>', "oc") : "") + '</div>';
-    if(k.s.finalizada) return t + '<p class="en-dest">' + h(c.junto ? "Vai junto com a OC " + c.junto.x.n : destinoTxt(r)) + '</p>' + (c.par ? vinculo(c, false, true) : "");
-    if(c.junto) return t + '<h3 id="en-oque">Vai junto com a OC ' + h(c.junto.x.n) + '</h3>' + vinculo(c.junto, false, true) + '<button type="button" class="en-link" id="en-separar">Separar as duas</button>'
-      + '<div class="en-pe en-linha en-entre"><span class="en-sub">Nada a responder aqui.</span><button type="button" class="en-bt" id="en-avancar">Avançar →</button></div>';
+      + (noCartao ? "" : c.fotos.length ? '<div class="en-minis">' + c.fotos.slice(0, 8).map(function(f, j){ var e = typeof Nucleo.etapaDaFotoOc === "function" ? Nucleo.etapaDaFotoOc(f) : null; return mini(f, e || "Foto " + (j + 1)); }).join("") + '</div>' : '<p class="en-sub">Sem foto.</p>')
+      + (noCartao ? "" : '<button type="button" class="en-link" data-ponto="1">' + (E.ponto ? "Esconder planta" : "Ver ponto na planta") + '</button>'
+      + (E.ponto ? cartaoMapa("oc", c.id, '<p class="en-sub">O pino mostra onde a ocorrência foi marcada.</p>', "oc") : "")) + '</div>';
+    if(k.s.finalizada) return t + '<p class="en-dest">' + h(c.junto ? "Revisada · mesmo serviço da OC " + c.junto.x.n : destinoTxt(r)) + '</p>' + (c.junto ? vinculo(c.junto) : noCartao ? vinculo(c) : "");
+    if(c.junto) return t + '<h3 id="en-oque" class="en-ok">✓ Revisada · mesmo serviço da OC ' + h(c.junto.x.n) + '</h3><p class="en-sub">Esta ocorrência continua valendo: ' + (c === c.junto.loc ? "mostra o local real" : "mostra a peça no projeto") + '. A resposta fica na OC ' + h(c.junto.x.n) + '.</p>' + vinculo(c.junto)
+      + '<div class="en-linha en-entre"><button type="button" class="en-link" id="en-separar">Separar as duas</button><button type="button" class="en-bt sec" id="en-ir-par" data-id="' + h(c.junto.id) + '">Ir para a OC ' + h(c.junto.x.n) + '</button></div><div class="en-pe en-linha en-entre"><span></span><button type="button" class="en-bt" id="en-avancar">Avançar →</button></div>';
     t += '<h3 id="en-oque">O que aconteceu?</h3><div class="en-oq">' + opcoes(c).map(function(q){ return '<button type="button" data-q="' + q[0] + '" class="' + (r.oq === q[0] ? "on" : "") + '"><b>' + q[1] + '</b><small>' + q[2] + '</small></button>'; }).join("") + '</div>';
     if(r.oq){
+      if(r.oq === "feitoem" && noCartao) t += vinculo(c, true);
       if(ehFeito(r) && r.destino === "entra"){
-        if(r.oq === "feitoem") t += localTxt(r) ? vinculo(c, true, true) : '<div class="en-vinc"><button type="button" class="en-bt sec" data-local="1">Indicar onde foi feito</button></div>';
+        if(r.oq === "feitoem" && !noCartao) t += '<div class="en-vinc"><button type="button" class="en-bt sec" data-local="1">Indicar onde foi feito</button></div>';
         t += '<h3>Essa peça é do projeto?</h3><div class="en-oq en-tres">' + [["0", false, "Do projeto", "já estava no escopo, mesmo que tenha mudado de lugar"], ["1", true, "Extra", "fora do projeto, feita a mais"], ["?", "?", "Não sei", "o ADM confere"]].map(function(a){
           return '<button type="button" data-x="' + a[0] + '" class="' + (r.extra === a[1] ? "on" : "") + '"><b>' + a[2] + '</b><small>' + a[3] + '</small></button>'; }).join("") + '</div>';
       }
@@ -542,7 +588,7 @@
     var g = separar(k);
     return titulo(k.bloq.length ? "Ainda não dá para finalizar" : "Pronta para finalizar", k.bloq.length ? "Toque no item para resolver." : "Confira o que o ADM vai receber.")
       + k.bloq.map(function(b, i){ return '<button type="button" class="en-falta en-ir" data-ir="' + h(k.alvo[i]) + '">' + h(b) + ' <span>→</span></button>'; }).join("")
-      + tabelaQtd(k)
+      + tabelaQtd(k) + linhaOcs(k)
       + '<ul class="en-res"><li><span>Fotos do DEPOIS</span><b>' + (E.fotos ? (k.conc.length - k.semDepois.length) + " de " + k.conc.length : "não conferidas") + '</b></li>'
       + [["Peças extras feitas", g.extras], ["Outros serviços feitos", g.feitos], ["Posições canibalizadas", g.canib], ["Outros avisos", g.avisos], ["Projeto ou extra: ADM confere", g.duvida], ["Ficam de fora (só o ADM vê)", g.fora]].map(function(x){ return '<li><span>' + x[0] + '</span><b>' + x[1].length + '</b></li>'; }).join("")
       + '<li><span>Comentários</span><b>' + (String(k.s.coment || "").trim() ? "Sim" : "Não informado") + '</b></li><li><span>Pendências</span><b>' + h(pendTxt(k)) + '</b></li></ul>'
@@ -574,6 +620,11 @@ var um = function(y){ return "OC " + y.x.n + (y.x.dia ? " (" + dia(y.x.dia) + ")
     L.push("Finalizou: " + (k.s.finalizada ? k.s.finalizada.por + " em " + quando(k.s.finalizada.em) : "ainda não"), "Validou: " + (k.s.liberada ? k.s.liberada.por + " em " + quando(k.s.liberada.em) : "ainda não"));
     return L.join("\n");
   }
+  /* 22/12 (Gustavo): ocorrência revisada não é o mesmo que serviço no relatório */
+  function contaOcs(k){ var g = separar(k), p = k.ocs.filter(function(c){ return c.par; }).length;
+    return { n: k.nRev, serv: g.extras.length + g.duvida.length + g.feitos.length, avisos: g.canib.length + g.avisos.length, fora: g.fora.length, pares: p }; }
+  function linhaOcs(k){ if(!k.ocs.length) return ""; var x = contaOcs(k);
+    return '<div class="en-conta"><b>' + plural(x.n, "ocorrência revisada", "ocorrências revisadas") + '</b><span>→ ' + plural(x.serv, "serviço", "serviços") + ' · ' + plural(x.avisos, "aviso", "avisos") + ' · ' + x.fora + ' fora do relatório</span>' + (x.pares ? '<small>' + (x.pares === 1 ? "1 par de ocorrências conta como um registro só." : x.pares + " pares de ocorrências contam como um registro cada.") + '</small>' : "") + '</div>'; }
   function jaConta(c){ var r = E.vis.reg && E.vis.reg[c.ori.x.peca]; return !!(c.r.extra === false && r && r.st === "concluido"); }
   function pendTxt(k){ var p = k.s.pend; return p.tipo === "sem" ? "Sem pendências" : p.tipo === "ha" ? (String(p.txt || "").trim() || "Há, mas não descritas") : "Não informado"; }
   function separar(k){
@@ -586,13 +637,14 @@ var um = function(y){ return "OC " + y.x.n + (y.x.dia ? " (" + dia(y.x.dia) + ")
     return '<table><tr><th>Peça</th><th>Na planta</th><th>Concluídas</th>' + (tem ? "<th>Faltam</th>" : "") + '</tr>' + Object.keys(k.tipos).sort().map(function(t){ var x = k.tipos[t];
       return "<tr><td>" + h(t) + "</td><td>" + x.projeto + "</td><td>" + x.conc + "</td>" + (tem ? "<td>" + (x.projeto > x.conc ? x.projeto - x.conc : "") + "</td>" : "") + "</tr>"; }).join("") + '</table>';
   }
-  function listaOc(l, comTipo){ return l.length ? l.map(function(c){ return '<div class="en-reg"><div><b>' + h(nomeOc(c)) + '</b> <span class="en-sub">' + h([c.x.dia ? dia(c.x.dia) : "", comTipo ? (c.junto ? "Vai junto com a OC " + c.junto.x.n : destinoTxt(c.r)) : "", c.par ? "" : c.x.pecaRot || (c.x.peca ? rotPeca(c.x.peca) : "")].filter(Boolean).join(" · ")) + '</span><br>'
-      + (c.par ? h(c.ori.x.txt || "") + '<br>' + h(c.loc.x.txt || "") : h(c.x.txt || "")) + (localTxt(c.r) && c.r.destino === "entra" && !c.junto ? vinculo(c) + (c.par && jaConta(c) ? '<p class="en-sub">A peça já está nas quantidades. Não soma de novo.</p>' : "") : "") + '</div>'
-      + fotosPar(c) + '</div>'; }).join("") : '<p class="en-sub">Nenhum registro.</p>'; }
+  function listaOc(l, comTipo){ return l.length ? l.map(function(c){ var car = c.r.oq === "feitoem" && localTxt(c.r) && !c.junto;
+      return '<div class="en-reg' + (car ? " en-reg-par" : "") + '"><div><b>' + h(nomeOc(c)) + '</b> <span class="en-sub">' + h([c.x.dia ? dia(c.x.dia) : "", comTipo ? (c.junto ? "Mesmo serviço da OC " + c.junto.x.n : destinoTxt(c.r)) : "", car ? "" : c.x.pecaRot || (c.x.peca ? rotPeca(c.x.peca) : "")].filter(Boolean).join(" · ")) + '</span>'
+      + (car ? vinculo(c) + (c.par && jaConta(c) ? '<p class="en-sub">A peça já está nas quantidades. Não soma de novo.</p>' : "") + '<details class="en-orig"><summary>' + (c.par ? "Textos originais das ocorrências" : "Texto original da ocorrência") + '</summary>' + (c.par ? [c.ori, c.loc] : [c]).map(function(y){ return '<p>OC ' + h(y.x.n) + ' · ' + h(y.x.txt || "(sem texto)") + '</p>'; }).join("") + '</details>' : '<br>' + h(c.x.txt || "")) + '</div>'
+      + (car ? "" : btFotos(c.id, c.fotos.length)) + '</div>'; }).join("") : '<p class="en-sub">Nenhum registro.</p>'; }
   function parte(t, corpo, sub){ return '<section><h3>' + t + '</h3>' + (sub ? '<p class="en-sub">' + sub + '</p>' : "") + corpo + '</section>'; }
   function relatorio(o, k){
     var g = separar(k), pr = periodo(k); E.texto = textoPacote(o, k, g);
-    return parte("Quantidades", tabelaQtd(k) + '<p>' + (E.fotos ? (k.conc.length - k.semDepois.length) + " de " + k.conc.length + " peças com foto do DEPOIS" : "Fotos não conferidas neste aparelho") + (pr ? '<br>Concluídas de ' + pr.de + ' a ' + pr.ate : "") + '</p>',
+    return (E.aba === "darlan" ? "" : linhaOcs(k)) + parte("Quantidades", tabelaQtd(k) + '<p>' + (E.fotos ? (k.conc.length - k.semDepois.length) + " de " + k.conc.length + " peças com foto do DEPOIS" : "Fotos não conferidas neste aparelho") + (pr ? '<br>Concluídas de ' + pr.de + ' a ' + pr.ate : "") + '</p>',
         "Projeto e remanejamento juntos. As extras não estão somadas aqui, nem itens do Anexo B que não são peça na planta (calços, chumbadores).")
       + parte("Comentários especiais", '<p>' + (h(String(k.s.coment || "").trim()).replace(/\n/g, "<br>") || "Não informado") + '</p>')
       + parte("Peças extras feitas", listaOc(g.extras), "Fora do projeto.") + parte("Outros serviços feitos", listaOc(g.feitos), "Peça do projeto, no local ou em outro local.")
@@ -612,7 +664,7 @@ var um = function(y){ return "OC " + y.x.n + (y.x.dia ? " (" + dia(y.x.dia) + ")
       + '<ul class="en-res">' + etapas(k).slice(0, 2).map(function(e){ return '<li><span>' + e.t + '</span><b>' + h(e.s) + '</b></li>'; }).join("") + '</ul>' + parte("Quantidades", tabelaQtd(k)) + parte("Ocorrências", listaOc(k.ocs, true)) + blocoIndice(k, "Lista das peças") + '</article>';
     return '<article class="en-folha"><div class="en-especial"><h2>Envio especial de finalização da obra</h2><div class="en-linha en-entre"><span>' + h(s.finalizada.por) + " · " + h(quando(s.finalizada.em)) + '</span>' + (s.finalizada.fotos ? '<strong>✓ ' + plural(s.finalizada.fotos, "foto nova recebida", "fotos novas recebidas") + '</strong>' : "") + '</div></div>'
       + (pode ? '<div class="en-tudo">✓ As fotos estão neste aparelho.</div>' : '<div class="en-falta en-linha en-entre"><div><b>Fotos ainda não baixadas</b><br>Chegaram ao SharePoint, mas faltam neste aparelho.</div><button type="button" class="en-bt sec" id="en-buscar">Baixar fotos' + (E.plano && E.plano.bytes ? " (" + mb(E.plano.bytes) + " MB)" : "") + '</button></div>')
-      + (d ? '<section class="en-duv"><div class="en-linha en-entre"><h3>“Não sei” · ' + g.duvida.length + ' para conferir</h3>' + fotosPar(d) + '</div><p>' + h(nomeOc(d)) + " · " + h(d.x.txt || "") + '</p>' + (localTxt(d.r) ? vinculo(d, false, true) : "")
+      + (d ? '<section class="en-duv"><div class="en-linha en-entre"><h3>“Não sei” · ' + g.duvida.length + ' para conferir</h3>' + (localTxt(d.r) ? "" : btFotos(d.id, d.fotos.length)) + '</div><p>' + h(nomeOc(d)) + " · " + h(d.x.txt || "") + '</p>' + (localTxt(d.r) ? vinculo(d) : "")
           + '<h3>Essa peça é do projeto?</h3><div class="en-oq">' + [["0", "Do projeto", "mesmo que tenha mudado de lugar"], ["1", "Extra", "fora do projeto"]].map(function(a){ return '<button type="button" data-adm-x="' + a[0] + '" class="' + (E.pick === a[0] ? "on" : "") + '"><b>' + a[1] + '</b><small>' + a[2] + '</small></button>'; }).join("") + '</div>'
           + '<div class="en-linha en-entre"><span class="en-sub">Você resolve aqui, sem devolver ao líder.</span><button type="button" class="en-bt' + (E.pick && pode ? "" : " espera") + '" id="en-adm-salvar" data-id="' + h(d.id) + '">Salvar classificação</button></div></section>' : '<p class="en-ok">✓ Todas as peças classificadas</p>')
       + '<details class="en-grp"' + (d ? "" : " open") + '><summary>Prévia do relatório do Darlan</summary>' + relatorio(o, k) + '</details>'
@@ -645,6 +697,7 @@ var um = function(y){ return "OC " + y.x.n + (y.x.dia ? " (" + dia(y.x.dia) + ")
     todos("[data-mapa]", mapa);
     todos("[data-mini]", function(m){ var x = E.minis[+m.getAttribute("data-mini")]; if(!x.f.blob) return; var u = URL.createObjectURL(x.f.blob); URLS.push(u); m.querySelector("img").src = u;
       m.onclick = function(){ $e("foto-grande-img").src = u; $e("foto-grande-txt").textContent = x.rot + (x.f.quando ? " · " + dataHora(x.f.quando) : ""); $e("foto-grande").hidden = false; }; });
+    todos("[data-ver-par]", function(x){ x.onclick = function(){ verPar(x.getAttribute("data-ver-par")); }; });
     todos("[data-passo]", function(x){ x.onclick = function(){ ir(+x.getAttribute("data-passo")); }; });
     todos("[data-ir]", function(x){ x.onclick = function(){ irPara(x.getAttribute("data-ir")); }; });
     todos("[data-tirar]", function(x){ x.onclick = function(){ pedirFoto(x.getAttribute("data-tirar"), x.getAttribute("data-id"), x.hasAttribute("data-cam")); }; });
@@ -657,7 +710,11 @@ var um = function(y){ return "OC " + y.x.n + (y.x.dia ? " (" + dia(y.x.dia) + ")
     var daOc = function(f){ mudar(function(s){ f(s.oc[E.oc] = s.oc[E.oc] || {}); }); };
     if((b = $e("en-qual-oc"))) b.onchange = function(){ E.oc = $e("en-qual-oc").value; E.ponto = false; repintar(); };
     todos("[data-ponto]", function(x){ x.onclick = function(){ E.ponto = !E.ponto; repintar(); }; });
-    todos("[data-q]", function(x){ x.onclick = function(){ daOc(function(r){ var q = x.getAttribute("data-q"); if(r.oq !== q){ E.areaEsc = null; delete r.extra; delete r.peca; delete r.localTxt; delete r.par; r.oq = q; r.destino = oqDe(r)[3]; } }); if(x.getAttribute("data-q") === "feitoem" && !localTxt(estado(o).oc[E.oc])) local(); }; });
+    todos("[data-q]", function(x){ x.onclick = function(){
+      var q = x.getAttribute("data-q"), c = contas(o).ocs.filter(function(y){ return y.id === E.oc; })[0];
+      var troca = function(){ daOc(function(r){ if(r.oq !== q){ E.areaEsc = null; delete r.extra; delete r.peca; delete r.localTxt; delete r.par; r.oq = q; r.destino = oqDe(r)[3]; } }); if(q === "feitoem" && !localTxt(estado(o).oc[E.oc])) local(); };
+      if(c.par && q !== "feitoem") pergunta("Separar as ocorrências?", "Para mudar a resposta, a OC " + c.par.x.n + " deixa de ir junto com a OC " + c.x.n + ". Fotos e textos não mudam.", "Separar e mudar", "Cancelar").then(function(sim){ if(sim) troca(); });
+      else troca(); }; });
     todos("[data-x]", function(x){ x.onclick = function(){ daOc(function(r){ var v = x.getAttribute("data-x"); r.extra = v === "?" ? "?" : v === "1"; }); }; });
     todos("[data-adm-x]", function(x){ x.onclick = function(){ E.pick = x.getAttribute("data-adm-x"); repintar(); }; });
     if((b = $e("en-adm-salvar"))) b.onclick = function(){
@@ -669,7 +726,11 @@ var um = function(y){ return "OC " + y.x.n + (y.x.dia ? " (" + dia(y.x.dia) + ")
     var local = function(){ var c = contas(o).ocs.filter(function(y){ return y.id === E.oc; })[0]; abrirLocal(c, c.r.localTxt ? 2 : c.r.par ? 3 : 0, function(peca, txt, par){ daOc(function(r){ delete r.peca; delete r.localTxt; delete r.par; if(par) r.par = par; else if(peca) r.peca = peca; else r.localTxt = txt; });
       /* a peça de origem está no desenho = é do projeto: já vem marcado, e o líder pode mudar */
       var n = contas(o).ocs.filter(function(y){ return y.id === E.oc; })[0]; if(par && n.r.extra === undefined && E.pecas[n.ori.x.peca]) daOc(function(r){ r.extra = false; }); }); };
-    if((b = $e("en-separar"))) b.onclick = function(){ mudar(function(s){ Object.keys(s.oc).forEach(function(q){ if(s.oc[q].par === E.oc) delete s.oc[q].par; }); }); };
+    if((b = $e("en-separar"))) b.onclick = function(){
+      var c = contas(o).ocs.filter(function(y){ return y.id === E.oc; })[0], a = c.junto;
+      pergunta("Separar as duas?", "A OC " + a.x.n + " volta para revisão. A OC " + c.x.n + (c.r.oq ? " volta com a resposta que tinha." : " também volta para revisão.") + " Fotos e textos não mudam.", "Separar as duas", "Cancelar").then(function(sim){
+        if(sim) mudar(function(s){ if(s.oc[a.id]) delete s.oc[a.id].par; }); }); };
+    if((b = $e("en-ir-par"))) b.onclick = function(){ E.oc = $e("en-ir-par").getAttribute("data-id"); E.ponto = false; repintar(); };
     todos("[data-local]", function(x){ x.onclick = local; });
     if((b = $e("en-avancar"))) b.onclick = function(){
       var l = contas(o).ocs, i = l.map(function(c){ return c.id; }).indexOf(E.oc), c = l[i];
