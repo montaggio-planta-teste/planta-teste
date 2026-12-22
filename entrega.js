@@ -1,12 +1,13 @@
 /* ENTREGA 0.4 · PROTÓTIPO SÓ NO SITE DE TESTE (Claude, 21/12/2026, pedido do Gustavo).
    Desenho: PLANO_0.4_E_1.07.md §8 + protótipo do Codex (design_0.4) + retorno 1.
    Lê do SharePoint o último envio confirmado da obra aberta e as fotos dos envios (as mesmas da "Sincronizar fotos").
-   As escolhas da revisão (OC entra/fica de fora, extra, pendências, finalizar, liberar) ficam SÓ NESTE APARELHO
-   (localStorage "online:entrega-teste:<obra>"): nada é gravado no SharePoint e nenhum aviso é enviado.
+   As escolhas da revisão ficam no aparelho (localStorage "online:entrega-teste2:<obra>") até FINALIZAR. Desde 22/12 o
+   Finalizar faz o ENVIAR da planta (se falta algo) e grava na Envios da obra o "envio especial de finalização"
+   (ENTREGA-FINALIZADA_*.json, formato "entrega-final"), que o ADM lê em outro aparelho. Liberar ainda é só local.
    Não existe no app_0.3 nem na produção: o montar_site_teste.py copia este arquivo e liga o botão "Entrega". */
 (function(){
   "use strict";
-  var E = { obra: null, env: null, vis: null, pecas: null, fotos: null, locais: [], cor: "", html: null, aberto: null, voltar: null, ocupado: false, passo: null, oc: null, ponto: false, detalhes: false, minis: [], aba: "lider", carregando: false };
+  var E = { obra: null, env: null, vis: null, pecas: null, fotos: null, locais: [], cor: "", html: null, aberto: null, ultEnvio: null, finais: {}, areaEsc: null, folga: 0, ocupado: false, passo: null, oc: null, ponto: false, detalhes: false, minis: [], aba: "lider", carregando: false };
 
   function $e(id){ return document.getElementById(id); }
   function h(s){ return esc(s); }
@@ -108,16 +109,82 @@
         return msg ? "erro" : fotosDoBanco(info.banco).then(function(l){ return l.length > antes ? "ok" : null; }); }, 20000);
     }).then(function(r){
       if(r !== "ok") throw new Error(msg || "A foto não foi guardada. Tente de novo.");
-      aviso("✓ Foto guardada neste aparelho. Falta ENVIAR.", "ok"); avisoSome(5000); E.aberto = null;
+      aviso("✓ Foto guardada neste aparelho.", "ok"); avisoSome(5000); E.aberto = null;
     }).catch(function(e){ aviso("<b>Não consegui guardar a foto.</b> " + h(e.message || e), "erro", [{ txt: "OK", fn: function(){ aviso(null); } }]);
     }).then(function(){
       var x = d.querySelector('[data-fecha="' + folha + '"]'), f = d.getElementById(folha); if(x && f && f.getAttribute("aria-hidden") === "false") x.click();
       E.ocupado = false; if(E.obra === o && OBRA === o) return lerAparelho(o).then(repintar);
     });
   }
+  /* ENVIAR da própria planta (mesmo pacote, mesmas partes, mesma confirmação), disparado daqui e esperado até o fim.
+     Uma parte por vez; só termina quando o Nucleo diz que o SharePoint confirmou tudo. */
+  function enviarPlanta(o){
+    var d = docPlanta(), bt = d && d.getElementById("env-so-fotos"), P = window.PlantaOnline, t0 = Date.now(), extras = 0;
+    if(!bt || !P) return Promise.reject(new Error("a planta não está aberta"));
+    if(!P._entrega){ var orig = P.enviar; P.enviar = function(a){ var r = orig.call(P, a); E.ultEnvio = r; return r; }; P._entrega = true; }
+    function mais(){ try{ return Nucleo.estadoEnvio(o, PLANTA_INFO).faltam.partes > 0; }catch(e){ return false; } }
+    function volta(){
+      if(OBRA !== o || docPlanta() !== d) return Promise.reject(new Error("a obra aberta mudou"));
+      E.ultEnvio = null; bt.click();
+      /* a planta só envia no mesmo toque se montou o arquivo em até 3 s; passou disso, pede outro toque */
+      return esperar(function(){ return !!E.ultEnvio; }, 4500).then(function(ok){
+        if(!ok){ if(Date.now() - t0 > 90000) throw new Error("a planta não conseguiu montar o envio"); return volta(); }
+        return E.ultEnvio.then(function(){ t0 = Date.now();
+          return esperar(function(){ return lerAparelho(o).then(function(){ return !faltaEnviar() ? "fim" : mais() ? "mais" : null; }); }, 8000);
+        }).then(function(r){
+          if(r === "fim") return;
+          if(r !== "mais" && ++extras > 2) throw new Error("ainda há coisa só neste aparelho");
+          return volta();
+        });
+      });
+    }
+    return volta().then(function(){ var x = d.querySelector('[data-fecha="f-env"]'), f = d.getElementById("f-env"); if(x && f && f.getAttribute("aria-hidden") === "false") x.click(); });
+  }
+  function semSinal(){ if(navigator.onLine) return false; aviso("<b>Sem sinal.</b> Está tudo guardado neste aparelho. Tente de novo quando o sinal voltar.", "erro", [{ txt: "OK", fn: function(){ aviso(null); } }]); return true; }
+  function ocupar(sim, txt){ E.ocupado = sim; $e("entrega").classList.toggle("en-ocupada", sim); var b = $e("en-finalizar") || $e("en-enviar"); if(sim && b) b.textContent = txt; }
   function enviarAgora(){
-    var d = docPlanta(), b = d && d.getElementById("b-enviar"); if(!b) return;
-    E.voltar = { obra: E.obra, em: Date.now() }; fechar(); b.click();   /* o ENVIAR é o da planta, sem atalho; quando confirmar, a Entrega volta sozinha */
+    var o = E.obra; if(E.ocupado || semSinal()) return;
+    ocupar(true, "Enviando…");
+    enviarPlanta(o).catch(function(e){ aviso("<b>O envio não terminou.</b> " + h(e.message || e) + ". As fotos continuam neste aparelho.", "erro", [{ txt: "OK", fn: function(){ aviso(null); } }]); })
+      .then(function(){ ocupar(false); if(E.obra === o && OBRA === o) return lerAparelho(o).then(repintar); });
+  }
+  /* envio especial de finalização da obra (Gustavo, 22/12): o líder toca UMA vez em Finalizar. Primeiro o que falta da
+     planta; só com isso confirmado vai a finalização. Falhou no meio = não finaliza e dá para tocar de novo. */
+  var FINAL = /^ENTREGA-FINALIZADA_.*\.json$/i;
+  function finalizarObra(o){
+    if(E.ocupado || semSinal()) return;
+    ocupar(true, "Enviando ao ADM…");
+    var passou = false, fin;
+    if(E.nfDe !== o.id){ E.nfDe = o.id; E.nf = 0; } var nf = E.nf + novas().length;   /* se a finalização falhar depois das fotos, a contagem não se perde */
+    (faltaEnviar() ? enviarPlanta(o) : Promise.resolve()).then(function(){
+      passou = true; E.nf = nf; if(E.obra !== o || OBRA !== o) throw new Error("a obra aberta mudou");
+      var k = contas(o); if(k.bloq.length) throw new Error(k.bloq[0]);
+      fin = { em: new Date().toISOString(), por: quem(), fotos: nf };
+      var s = JSON.parse(JSON.stringify(k.s)); s.finalizada = fin; delete s.liberada; delete s.desfeita; k.s = s;
+      var d = new Date(), p2 = function(n){ return ("0" + n).slice(-2); }, slug = function(x){ return String(x || "").normalize("NFD").replace(/[^A-Za-z0-9-]+/g, "").slice(0, 40); };
+      var nome = "ENTREGA-FINALIZADA_" + slug(o.codigo) + "_" + slug(nomeObra(o)) + "_" + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + "-" + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds()) + ".json";
+      var corpo = { formato: "entrega-final", v: 1, titulo: "Envio especial de finalização da obra", obra: o.id, codigo: o.codigo || "", nome: nomeObra(o), finalizada: fin,
+        pecasConcluidas: k.conc.length, comDepois: k.conc.length - k.semDepois.length, respostas: s, resumo: textoPacote(o, k, separar(k)) };
+      return enviarArquivo(new File([JSON.stringify(corpo, null, 1)], nome, { type: "application/json" }), o.envios + "/" + nome, { agora: false });
+    }).then(function(){
+      var s = estado(o); s.finalizada = fin; delete s.liberada; delete s.desfeita; E.nf = 0; salvar(o, s); registro("entrega teste: finalizada " + o.id);
+      aviso("✓ <b>Entrega finalizada.</b> Chegou no SharePoint para o ADM.", "ok"); avisoSome(6000); return true;
+    }).catch(function(e){
+      registro("entrega teste: finalização falhou " + (e.message || e));
+      aviso("<b>A entrega ainda não foi finalizada.</b> " + h(e.message || e) + ".<br>" + (passou ? "As fotos já chegaram; falta só a finalização. " : "Nada foi apagado deste aparelho. ") + "Toque em Finalizar de novo.", "erro", [{ txt: "OK", fn: function(){ aviso(null); } }]);
+    }).then(function(ok){ ocupar(false); if(E.obra === o && OBRA === o) return lerAparelho(o).then(function(){ repintar(); if(ok) $e("entrega-corpo").scrollTop = 0; }); });
+  }
+  /* a finalização mais nova desta obra na Envios (ou null) */
+  function buscarFinal(o){
+    return listarPasta(o.envios).then(function(l){
+      l = l.filter(function(x){ return FINAL.test(x.name); }).sort(function(a, b){ return Date.parse(b.createdDateTime) - Date.parse(a.createdDateTime); }).slice(0, 8);
+      return l.reduce(function(ac, x){ return ac.then(function(r){ if(r) return r;
+        return baixarInicio(x.url, x.size || 1000000).then(function(t){ var j = JSON.parse(t); return j.formato === "entrega-final" && j.obra === o.id && j.finalizada ? j : null; }).catch(function(){ return null; }); }); }, Promise.resolve(null));
+    });
+  }
+  function adotarFinal(o, f){
+    var s = estado(o); if(!f || (s.finalizada && s.finalizada.em >= f.finalizada.em) || (s.desfeita && s.desfeita >= f.finalizada.em)) return;
+    salvar(o, Object.assign({}, f.respostas, { finalizada: f.finalizada }));
   }
 
   /* ---------- pedaço da planta ao lado do item (22/12) ----------
@@ -156,6 +223,42 @@
       x.onclick = function(){ if(base){ z = Math.max(0.35, Math.min(base.max, z * b[2])); enq(); } }; bs.appendChild(x); });
     cx.replaceChildren(fr, bs);
   }
+  /* escolher na planta a peça onde o serviço foi feito (22/12): arrasta para andar, toca na peça; várias no mesmo lugar = lista */
+  function nomesAreas(){ var n = []; try{ var m = /var AREAS\s*=\s*\[/.exec(E.html); if(m) E.html.slice(m.index, E.html.indexOf("\n", m.index)).replace(/\{"nome":"((?:[^"\\]|\\.)*)"/g, function(_, x){ n.push(JSON.parse('"' + x + '"')); return ""; }); }catch(e){} return n; }
+  function secoes(){ return (E.html || "").match(/<script type="text\/plain" data-area="\d+">[\s\S]*?<\/script>/g) || []; }
+  function areaDaOc(id){ return Math.max(0, nomesAreas().indexOf(((E.vis.oc || {})[id] || {}).area)); }
+  function mapaEscolher(cx, achou){
+    var i = +cx.getAttribute("data-area-i"), sec = secoes()[i], oc = (E.vis.oc || {})[cx.getAttribute("data-id")] || {}; if(!sec){ cx.innerHTML = "<p>Planta não disponível. Procure pelo código.</p>"; return; }
+    var est = (E.html.match(/<style[^>]*>[\s\S]*?<\/style>/g) || []).join(""), fr = document.createElement("iframe"), v = null, W, H, pts = [], s;
+    fr.title = "Toque na peça"; fr.setAttribute("sandbox", "allow-same-origin");
+    fr.srcdoc = "<!doctype html><meta charset=utf-8>" + est + "<style>html,body{margin:0!important;padding:0!important;height:100%!important;overflow:hidden!important;background:#fff!important;display:block!important;touch-action:none!important}"
+      + "#planta{position:absolute!important;inset:0;width:100%!important;height:100%!important;display:block!important;background:#fff;touch-action:none!important}*{animation:none!important}</style>" + sec.replace(/^<script[^>]*>/, "").replace(/<\/script>$/, "");
+    function enq(){ if(v) s.setAttribute("viewBox", (v.x - v.w / 2) + " " + (v.y - v.h / 2) + " " + v.w + " " + v.h); }
+    function esc_(){ return v.w / Math.min(fr.clientWidth, fr.clientHeight); }   /* unidades da planta por pixel (quadro v é quadrado) */
+    fr.onload = function(){
+      var d = fr.contentDocument; s = d && d.getElementById("planta"); if(!s) return;
+      var vb = s.viewBox.baseVal, reg = E.vis.reg || {}; W = vb.width; H = vb.height;
+      var inv = s.getCTM().inverse();
+      Object.keys(E.pecas).forEach(function(id){ var e = d.getElementById(id); if(!e || !e.getBBox) return; if(reg[id]) e.setAttribute("data-status", reg[id].st || "pendente");
+        var bb = e.getBBox(), p = s.createSVGPoint(); p.x = bb.x + bb.width / 2; p.y = bb.y + bb.height / 2; p = p.matrixTransform(inv.multiply(e.getCTM())); pts.push({ id: id, x: p.x, y: p.y }); });
+      var aqui = i === areaDaOc(cx.getAttribute("data-id")) && typeof oc.x === "number", l = Math.max(W, H) / 60 * 14;
+      v = aqui ? { x: oc.x, y: oc.y, w: l, h: l } : { x: vb.x + W / 2, y: vb.y + H / 2, w: Math.max(W, H), h: Math.max(W, H) }; enq();
+      var a = null;
+      d.addEventListener("pointerdown", function(e){ if(a) return; a = { id: e.pointerId, x: e.clientX, y: e.clientY, vx: v.x, vy: v.y, moveu: false }; e.preventDefault(); });
+      d.addEventListener("pointermove", function(e){ if(!a || e.pointerId !== a.id) return; var dx = e.clientX - a.x, dy = e.clientY - a.y;
+        if(!a.moveu && Math.abs(dx) + Math.abs(dy) < 10) return; a.moveu = true; v.x = a.vx - dx * esc_(); v.y = a.vy - dy * esc_(); enq(); });
+      d.addEventListener("pointercancel", function(){ a = null; });
+      d.addEventListener("pointerup", function(e){ if(!a || e.pointerId !== a.id) return; var m = a.moveu; a = null; if(m) return;
+        var p = s.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; p = p.matrixTransform(s.getScreenCTM().inverse());
+        var r = pts.map(function(q){ return { id: q.id, d: Math.hypot(q.x - p.x, q.y - p.y) / esc_() }; }).filter(function(q){ return q.d < 44; }).sort(function(m1, m2){ return m1.d - m2.d; });
+        achou(r.slice(0, 8).map(function(q){ return q.id; }), "Nenhuma peça nesse ponto. Aproxime ou toque mais perto."); });
+      cx.setAttribute("data-pronto", "1");
+    };
+    var bs = document.createElement("div"); bs.className = "en-mapa-bt";
+    [["−", "Afastar", 1.7], ["+", "Aproximar", 1 / 1.7]].forEach(function(b){ var x = document.createElement("button"); x.type = "button"; x.textContent = b[0]; x.setAttribute("aria-label", b[1]);
+      x.onclick = function(){ if(v){ var m = Math.max(W, H); v.w = v.h = Math.max(m / 60, Math.min(m * 1.05, v.w * b[2])); enq(); } }; bs.appendChild(x); });
+    cx.replaceChildren(fr, bs);
+  }
   function cartaoMapa(tipo, id, acoes, abre){ return '<div class="en-onde"><div class="en-onde-m"><div class="en-mapa" data-mapa="' + tipo + '" data-id="' + h(id) + '"></div>' + (abre ? btAbrir(abre, id) : "") + '</div><div class="en-onde-a">' + acoes + '</div></div>'; }
   function btTirar(tipo, id){ return podeAbrir() ? '<button type="button" class="en-bt" data-tirar="' + tipo + '" data-id="' + h(id) + '" data-cam="1">Tirar foto do DEPOIS</button>'
     + '<button type="button" class="en-bt sec" data-tirar="' + tipo + '" data-id="' + h(id) + '">Escolher da galeria</button>' : ""; }
@@ -176,7 +279,8 @@
   }
 
   /* toque na contagem abre a galeria do app (22/12): lider, ADM e Darlan conferem a evidencia sem sair da Entrega */
-  function btFotos(id, n){ return n ? '<button type="button" class="en-foto" data-foto="' + h(id) + '">Ver ' + n + (n === 1 ? " foto" : " fotos") + '</button>' : '<span class="en-sub">sem foto</span>'; }
+  function btFotos(id, n){ return n ? '<button type="button" class="en-foto" data-foto="' + h(id) + '">Ver ' + n + (n === 1 ? " foto" : " fotos") + '</button>' : '<span class="en-sub">' + (E.fotos ? "sem foto" : "fotos não buscadas") + '</span>'; }
+  function avisoFotos(){ return E.fotos ? "" : '<div class="en-envio"><h3>Fotos ainda não baixadas neste aparelho</h3><p>Baixe para conferir as fotos das peças e das ocorrências.</p><button type="button" class="en-bt" id="en-buscar">Buscar fotos dos envios</button></div>'; }
 
   /* ---------- as contas (fatos do envio; regras do §8.3) ---------- */
   function contas(o){
@@ -190,8 +294,9 @@
     var comAntes = E.fotos ? conc.filter(function(k){ return fotosDe(k, "ini").length; }).length : null;
     var ocs = listaOcs(env).map(function(p){
       var id = p[0], x = p[1], r = s.oc[id] || {}, fotos = fotosDe(id);
-      var entra = !!r.oq && r.destino === "entra", feito = r.oq === "feito", resp = r.extra === true || r.extra === false;
-      return { id: id, x: x, r: r, fotos: fotos, revisada: !!r.oq && (r.destino === "fora" || (entra && (!feito || resp))), precisaFoto: entra && feito && r.extra === true && !fotos.length };
+      var entra = !!r.oq && r.destino === "entra", feito = ehFeito(r), resp = r.extra === true || r.extra === false || r.extra === "?";
+      if(r.oq === "feitoem") resp = resp && !!(r.peca || String(r.localTxt || "").trim());
+      return { id: id, x: x, r: r, fotos: fotos, revisada: !!r.oq && (r.destino === "fora" || (entra && (!feito || resp))), precisaFoto: entra && feito && (r.extra === true || r.extra === "?") && !fotos.length };
     });
     /* bloqueios = só os do PLANO §8.3 (retorno 1 do Codex: pendência vazia NÃO bloqueia; fica "Não informado" à vista).
        Cada bloqueio leva ao primeiro item a corrigir (alvo = id do bloco na tela). */
@@ -202,7 +307,7 @@
     if(nRev < ocs.length){ bloq.push("Revise as ocorrências (" + nRev + " de " + ocs.length + ")."); alvo.push("oc-" + prox.id); }
     var semFoto = ocs.filter(function(c){ return c.precisaFoto; });
     if(semFoto.length){ bloq.push(semFoto.length === 1 ? "Falta a foto da peça extra feita (1 ocorrência)." : "Falta a foto da peça extra feita (" + semFoto.length + " ocorrências)."); alvo.push("oc-" + semFoto[0].id); }
-    if(podeAbrir() && faltaEnviar()){ bloq.push("Falta ENVIAR o que está só neste aparelho."); alvo.push("en-b-envio"); }
+    /* 22/12: "Falta ENVIAR" deixou de bloquear; o Finalizar envia sozinho */
     var avisos = [];
     if(s.pend.tipo !== "sem" && s.pend.tipo !== "ha") avisos.push("Pendências da entrega: Não informado.");
     if(s.pend.tipo === "ha" && !String(s.pend.txt || "").trim()) avisos.push("Há pendências, mas nenhuma foi descrita.");
@@ -220,27 +325,26 @@
         return '<option value="' + a[0] + '"' + (E.aba === a[0] ? " selected" : "") + '>' + a[1] + '</option>'; }).join("") + '</select></label><button type="button" id="en-fechar">Voltar à planta</button></div>'
       + '<div class="en-tit"><div><span class="en-tag">' + tit + '</span><h1>' + h(nomeObra(o)) + ' <small>· ' + plural(k.conc.length, "peça", "peças") + '</small></h1></div></div>'
       + '<details class="en-det" id="en-detalhes"' + (E.detalhes ? " open" : "") + '><summary>Detalhes da obra</summary><p>Líder do envio: ' + h(env.lider || "?") + '<br>Último envio confirmado: ' + h(quando(env.confirmadoEm)) + (env.autor ? " · " + h(env.autor) : "")
-      + '<br>Planta ' + h(env.versao || "") + (env.arquivo ? '<br>Arquivo: ' + h(env.arquivo) : "") + '</p><p>Protótipo 0.4, só no site de teste. O que você responde aqui fica só neste aparelho e ninguém é avisado.</p>'
+      + '<br>Planta ' + h(env.versao || "") + (env.arquivo ? '<br>Arquivo: ' + h(env.arquivo) : "") + '</p><p>Protótipo 0.4, só no site de teste. As respostas ficam neste aparelho até você finalizar. Ao finalizar, vão para a pasta Envios da obra de teste. Ninguém é avisado.</p>'
       + '<div class="en-linha"><button type="button" class="en-bt sec" id="en-atualizar">Atualizar</button><button type="button" class="en-bt sec" id="en-zerar">Zerar minhas escolhas (só no teste)</button></div></details>';
   }
   /* ---- etapas ---- */
   function etapas(k){
     var s = k.s, env = podeAbrir() && faltaEnviar(), f = !!E.fotos && !k.semDepois.length, ocOk = k.nRev === k.ocs.length && !k.ocs.some(function(c){ return c.precisaFoto; });
     return [
-      { t: "Fotos", s: !E.fotos ? "Buscar fotos" : k.semDepois.length ? plural(k.semDepois.length, "foto faltando", "fotos faltando") : env ? "Falta ENVIAR" : "Conferidas", ok: f && !env },
+      { t: "Fotos", s: !E.fotos ? "Buscar fotos" : k.semDepois.length ? plural(k.semDepois.length, "foto faltando", "fotos faltando") : env ? "Conferidas · falta enviar" : "Conferidas", ok: f },
       { t: "Ocorrências", s: !k.ocs.length ? "Nenhuma" : k.nRev < k.ocs.length ? k.nRev + " de " + k.ocs.length + " revisadas" : ocOk ? k.nRev + " de " + k.ocs.length + " revisadas" : "Falta foto da extra", ok: ocOk },
       { t: "Comentários especiais", s: s.pend.tipo === "ha" ? "Há pendências" : s.pend.tipo === "sem" ? "Sem pendências" : String(s.coment || "").trim() ? "Com comentário" : "Recados e pendências", ok: !!(s.pend.tipo || String(s.coment || "").trim()) },
       { t: "Finalizar", s: k.bloq.length ? "Faltam itens" : "Pronta", ok: false }];
   }
   function primeiraAberta(k){ var e = etapas(k); return !e[0].ok ? 0 : !e[1].ok ? 1 : !e[2].ok ? 2 : 3; }
   function titulo(t, s){ return '<h2>' + t + '</h2>' + (s ? '<p class="en-sub">' + s + '</p>' : ""); }
-  function blocoEnvio(k, principal){
+  function blocoEnvio(k){
     if(!podeAbrir() || k.s.finalizada || !faltaEnviar()) return "";
     var n = novas();
-    return '<div class="en-envio" id="en-b-envio"><h3>' + (navigator.onLine ? "Falta ENVIAR" : "Sem sinal") + '</h3><p>' + (n.length ? plural(n.length, "foto está", "fotos estão") + " só neste aparelho." : "Há alterações da planta só neste aparelho.")
-      + (navigator.onLine ? " Envie para poder finalizar." : " Está tudo guardado. Envie quando o sinal voltar.") + '</p>'
+    return '<div class="en-envio" id="en-b-envio"><h3>' + (n.length ? plural(n.length, "foto só neste aparelho", "fotos só neste aparelho") : "Alterações só neste aparelho") + '</h3><p>' + (navigator.onLine ? "Vão sozinhas quando você finalizar. Se for finalizar depois, envie agora." : "Sem sinal. Está tudo guardado.") + '</p>'
       + (n.length ? '<div class="en-minis">' + n.slice(0, 12).map(function(f){ return mini(f, /^oc-/.test(f.peca) ? "Ocorrência" : rotPeca(f.peca).split(" · ").slice(0, 2).join(" · ")); }).join("") + '</div>' : "")
-      + '<button type="button" class="en-bt' + (principal ? "" : " sec") + '" id="en-enviar">ENVIAR agora</button><p class="en-sub">Abre o ENVIAR da planta. Quando chegar no SharePoint, esta tela volta sozinha.</p></div>';
+      + '<button type="button" class="en-bt sec" id="en-enviar">ENVIAR agora</button></div>';
   }
   /* miniatura: toque abre a foto grande do app */
   function mini(f, rot){ E.minis.push({ f: f, rot: rot }); return '<button type="button" class="en-mini" data-mini="' + (E.minis.length - 1) + '"><img alt=""><span>' + h(rot) + '</span></button>'; }
@@ -254,8 +358,8 @@
         + '<p class="en-sub">' + h([p.a ? "Aba " + p.a : "", p.e ? "Estrutura " + p.e : "", p.n ? "Nível " + p.n : ""].filter(Boolean).join(" · ")) + '</p>'
         + cartaoMapa("peca", id, '<h3>Falta a foto do DEPOIS</h3><p class="en-sub">Fotografe a peça no ponto marcado na planta. A data em que ela foi concluída não muda.</p>' + btTirar("peca", id), "peca");
     } else t += '<p class="en-ok">✓ Todas as peças concluídas têm DEPOIS.</p>';
-    t += blocoEnvio(k, !falta.length) + blocoIndice(k, "Conferir ANTES e DEPOIS");
-    if(!falta.length && !faltaEnviar()) t += '<div class="en-pe"><button type="button" class="en-bt" data-passo="1">Validar ocorrências →</button></div>';
+    t += blocoEnvio(k) + blocoIndice(k, "Conferir ANTES e DEPOIS");
+    if(!falta.length) t += '<div class="en-pe"><button type="button" class="en-bt" data-passo="1">Validar ocorrências →</button></div>';
     return t;
   }
   function blocoIndice(k, tit){
@@ -267,11 +371,25 @@
       + '<input type="search" id="en-busca" placeholder="Procurar por código ou tipo (ex.: 3D3E7, coluna)"><ul class="en-lista" id="en-indice">' + linhas + '</ul></details>';
   }
   /* 22/12 (Gustavo): primeiro o que aconteceu; o destino vem sugerido e o líder pode mudar */
-  var OQ = [["feito", "Foi feito", "trocado ou consertado · entra no relatório", "entra"], ["visto", "Só vi o dano", "não foi feito · fica de fora", "fora"],
-            ["canib", "Posição canibalizada", "tiramos peça daqui · entra só como aviso", "entra"], ["outro", "Outro recado", "espera, pedido, dúvida · fica de fora", "fora"]];
+  var OQ = [["feito", "Foi feito", "trocado ou consertado aqui · entra no relatório", "entra"], ["feitoem", "Foi feito em outro local", "indique onde · entra no relatório", "entra"],
+            ["visto", "Só vi o dano", "não foi feito · fica de fora", "fora"], ["canib", "Posição canibalizada", "tiramos peça daqui · entra só como aviso", "entra"],
+            ["outro", "Outro recado", "espera, pedido, dúvida · fica de fora", "fora"]];
+  /* 22/12 (Gustavo): canibalizada só em casos específicos; aparece quando o texto da ocorrência fala disso (ou já foi respondida assim) */
+  function opcoes(c){ return OQ.filter(function(q){ return q[0] !== "canib" || c.r.oq === "canib" || /canibal/i.test(c.x.txt || ""); }); }
+  function ehFeito(r){ return r.oq === "feito" || r.oq === "feitoem"; }
   function oqDe(r){ return OQ.filter(function(q){ return q[0] === r.oq; })[0] || null; }
+  function localTxt(r){ return r.oq !== "feitoem" ? "" : r.peca ? rotPeca(r.peca) : String(r.localTxt || "").trim(); }
+  function tipoTxt(r){ return r.extra === true ? "peça extra, fora do projeto" : r.extra === false ? "peça do projeto" : r.extra === "?" ? "projeto ou extra: ADM confere" : ""; }
   function destinoTxt(r){ var q = oqDe(r); if(!q) return "Não revisada";
-    return q[1] + " · " + (r.destino === "fora" ? "fica de fora (só o ADM vê)" : r.oq === "feito" ? "entra no relatório" + (r.extra === true ? " · peça extra" : r.extra === false ? " · não é extra" : "") : "entra como aviso"); }
+    return q[1] + " · " + (r.destino === "fora" ? "fica de fora (só o ADM vê)" : ehFeito(r) ? ["entra no relatório", tipoTxt(r)].filter(Boolean).join(" · ") : "entra como aviso"); }
+  function blocoLocal(c){
+    var r = c.r, ns = nomesAreas(), i = E.areaEsc == null ? areaDaOc(c.id) : E.areaEsc;
+    if(r.peca) return '<div class="en-linha en-entre en-feitoem"><span><b>Feito em:</b> ' + h(rotPeca(r.peca)) + '</span><button type="button" class="en-link" id="en-trocar-peca">Trocar</button></div>';
+    return '<h3>Em qual peça foi feito?</h3><p class="en-sub">Arraste a planta e toque na peça, ou procure pelo código.</p>'
+      + (ns.length > 1 ? '<select id="en-area" aria-label="Aba da planta">' + ns.map(function(n, j){ return '<option value="' + j + '"' + (j === i ? " selected" : "") + '>' + h(n) + '</option>'; }).join("") + '</select>' : "")
+      + '<div class="en-onde-m en-escolher"><div class="en-mapa" data-escolher="1" data-area-i="' + i + '" data-id="' + h(c.id) + '"></div></div><input type="search" id="en-peca-busca" class="en-campo" placeholder="Código, tipo ou estrutura (ex.: 3D3E7)" aria-label="Procurar peça"><div id="en-cand" class="en-cand"></div>'
+      + '<label class="en-sub" for="en-local-txt">Não está na planta? Escreva o local:</label><input type="text" id="en-local-txt" class="en-campo" value="' + h(r.localTxt || "") + '" placeholder="Ex.: rua 12, módulo 3, nível 2">';
+  }
   function etapaOcs(k){
     var l = k.ocs; if(!l.length) return titulo("Validação das ocorrências", "Nenhuma ocorrência registrada nesta obra.") + '<div class="en-pe"><button type="button" class="en-bt" data-passo="2">Comentários especiais →</button></div>';
     var c = l.filter(function(x){ return x.id === E.oc; })[0] || l.filter(function(x){ return !x.revisada || x.precisaFoto; })[0] || l[0]; E.oc = c.id;
@@ -283,11 +401,15 @@
       + (c.fotos.length ? '<div class="en-minis">' + c.fotos.slice(0, 8).map(function(f, j){ var e = typeof Nucleo.etapaDaFotoOc === "function" ? Nucleo.etapaDaFotoOc(f) : null; return mini(f, e || "Foto " + (j + 1)); }).join("") + '</div>' : '<p class="en-sub">Sem foto.</p>')
       + (E.ponto ? cartaoMapa("oc", c.id, '<p class="en-sub">O círculo mostra onde a ocorrência foi marcada.</p>', "oc") : "") + '</div>';
     if(k.s.finalizada) return t + '<p class="en-dest">' + h(destinoTxt(r)) + '</p>';
-    t += '<h3>O que aconteceu?</h3><div class="en-oq">' + OQ.map(function(q){ return '<button type="button" data-q="' + q[0] + '" class="' + (r.oq === q[0] ? "on" : "") + '"><b>' + q[1] + '</b><small>' + q[2] + '</small></button>'; }).join("") + '</div>';
+    t += '<h3 id="en-oque">O que aconteceu?</h3><div class="en-oq">' + opcoes(c).map(function(q){ return '<button type="button" data-q="' + q[0] + '" class="' + (r.oq === q[0] ? "on" : "") + '"><b>' + q[1] + '</b><small>' + q[2] + '</small></button>'; }).join("") + '</div>';
     if(r.oq){
-      if(r.oq === "feito" && r.destino === "entra") t += '<h3>É peça extra (fora do projeto)?</h3><div class="en-oq en-dois"><button type="button" data-x="1" class="' + (r.extra === true ? "on" : "") + '"><b>Sim</b></button><button type="button" data-x="0" class="' + (r.extra === false ? "on" : "") + '"><b>Não</b></button></div>';
-      if(c.precisaFoto) t += '<div class="en-falta"><b>Peça extra precisa de foto.</b><div class="en-linha">' + btTirar("oc", c.id) + '</div></div>';
-      t += '<div class="en-linha en-entre en-dest"><span>' + h(destinoTxt(r)) + '</span><button type="button" class="en-link" data-d="' + (r.destino === "entra" ? "fora" : "entra") + '">' + (r.destino === "entra" ? "Deixar de fora" : r.oq === "feito" ? "Incluir no relatório" : "Incluir como aviso") + '</button></div>';
+      if(ehFeito(r) && r.destino === "entra"){
+        if(r.oq === "feitoem") t += blocoLocal(c);
+        t += '<h3>Essa peça é do projeto?</h3><div class="en-oq en-tres">' + [["0", false, "Do projeto", "já estava no escopo, mesmo que tenha mudado de lugar"], ["1", true, "Extra", "fora do projeto, feita a mais"], ["?", "?", "Não sei", "o ADM confere"]].map(function(a){
+          return '<button type="button" data-x="' + a[0] + '" class="' + (r.extra === a[1] ? "on" : "") + '"><b>' + a[2] + '</b><small>' + a[3] + '</small></button>'; }).join("") + '</div>';
+      }
+      if(c.precisaFoto) t += '<div class="en-falta"><b>' + (r.extra === "?" ? "Sem saber se é extra, precisa de foto." : "Peça extra precisa de foto.") + '</b><div class="en-linha">' + btTirar("oc", c.id) + '</div></div>';
+      t += '<div class="en-linha en-entre en-dest"><span>' + h(destinoTxt(r)) + '</span><button type="button" class="en-link" data-d="' + (r.destino === "entra" ? "fora" : "entra") + '">' + (r.destino === "entra" ? "Deixar de fora" : ehFeito(r) ? "Incluir no relatório" : "Incluir como aviso") + '</button></div>';
     }
     var pend = l.filter(function(y){ return y !== c && (!y.revisada || y.precisaFoto); }).length;
     return t + '<div class="en-pe"><button type="button" class="en-bt' + (c.revisada && !c.precisaFoto ? "" : " espera") + '" id="en-avancar">' + (pend ? "Confirmar e avançar →" : "Confirmar e ir para os comentários →") + '</button></div>';
@@ -306,12 +428,12 @@
       + k.bloq.map(function(b, i){ return '<button type="button" class="en-falta en-ir" data-ir="' + h(k.alvo[i]) + '">' + h(b) + ' <span>→</span></button>'; }).join("")
       + tabelaQtd(k)
       + '<ul class="en-res"><li><span>Fotos do DEPOIS</span><b>' + (E.fotos ? (k.conc.length - k.semDepois.length) + " de " + k.conc.length : "não conferidas") + '</b></li>'
-      + [["Peças extras feitas", g.extras], ["Outros serviços feitos", g.feitos], ["Posições canibalizadas", g.canib], ["Outros avisos", g.avisos], ["Ficam de fora (só o ADM vê)", g.fora]].map(function(x){ return '<li><span>' + x[0] + '</span><b>' + x[1].length + '</b></li>'; }).join("")
+      + [["Peças extras feitas", g.extras], ["Outros serviços feitos", g.feitos], ["Posições canibalizadas", g.canib], ["Outros avisos", g.avisos], ["Projeto ou extra: ADM confere", g.duvida], ["Ficam de fora (só o ADM vê)", g.fora]].map(function(x){ return '<li><span>' + x[0] + '</span><b>' + x[1].length + '</b></li>'; }).join("")
       + '<li><span>Comentários</span><b>' + (String(k.s.coment || "").trim() ? "Sim" : "Não informado") + '</b></li><li><span>Pendências</span><b>' + h(pendTxt(k)) + '</b></li></ul>'
-      + '<div class="en-pe"><button type="button" class="en-bt' + (k.bloq.length ? " espera" : "") + '" id="en-finalizar">Finalizar entrega</button></div><p class="en-sub">Depois de finalizar, a obra vai para o ADM e não volta para você.</p>';
+      + '<div class="en-pe"><button type="button" class="en-bt' + (k.bloq.length ? " espera" : "") + '" id="en-finalizar">Finalizar entrega</button></div><p class="en-sub">' + (podeAbrir() && faltaEnviar() ? (novas().length ? plural(novas().length, "foto nova vai junto", "fotos novas vão junto") : "As alterações da planta vão junto") + ", sem precisar tocar em ENVIAR. " : "") + 'Depois de finalizar, a obra vai para o ADM e não volta para você.</p>';
   }
   function telaLider(o, k){
-    if(k.s.finalizada) return '<article class="en-folha">' + titulo(k.s.liberada ? "Entrega liberada" : "Entrega finalizada", k.s.liberada ? "O relatório está disponível para o Darlan." : "O ADM já pode conferir a obra. No teste, ninguém é avisado.")
+    if(k.s.finalizada) return '<article class="en-folha">' + titulo(k.s.liberada ? "Entrega liberada" : "Entrega finalizada", k.s.liberada ? "O relatório está disponível para o Darlan." : "O envio especial de finalização chegou para o ADM. No teste, ninguém recebe aviso.")
       + '<p>Finalizada por ' + h(k.s.finalizada.por) + ' · ' + h(quando(k.s.finalizada.em)) + '</p><details class="en-grp"><summary>Consultar resumo</summary>' + relatorio(o, k) + '</details><button type="button" class="en-link" id="en-desfazer">Desfazer (só no teste)</button></article>';
     var e = etapas(k), i = E.passo;
     return '<div class="en-etapas"><nav aria-label="Etapas da entrega">' + e.map(function(x, j){ return '<button type="button" data-passo="' + j + '" class="' + (j === i ? "on" : "") + (x.ok ? " ok" : "") + '"' + (j === i ? ' aria-current="step"' : "") + '><i>' + (x.ok ? "✓" : j + 1) + '</i><span><b>' + x.t + '</b><small>' + h(x.s) + '</small></span></button>'; }).join("")
@@ -322,13 +444,13 @@
   function periodo(k){ var l = k.conc.map(function(id){ return (E.vis.reg[id] || {}).fim; }).filter(Boolean).sort(); return l.length ? { de: dia(l[0]), ate: dia(l[l.length - 1]) } : null; }
   function textoPacote(o, k, g){
     var pr = periodo(k), p = k.s.pend, L = [], ls = function(tit, l){ L.push("", tit + ": " + (l.length || "nenhuma")); l.forEach(function(c){
-      L.push("- OC " + c.x.n + (c.x.dia ? " (" + dia(c.x.dia) + ")" : "") + ": " + String(c.x.txt || "").replace(/\s+/g, " ").trim() + (c.x.pecaRot ? " [" + c.x.pecaRot + "]" : "") + " · " + c.fotos.length + " foto(s)"); }); };
+      L.push("- OC " + c.x.n + (c.x.dia ? " (" + dia(c.x.dia) + ")" : "") + ": " + String(c.x.txt || "").replace(/\s+/g, " ").trim() + (c.x.pecaRot ? " [" + c.x.pecaRot + "]" : "") + (localTxt(c.r) ? " · FEITO EM: " + localTxt(c.r) : "") + " · " + (E.fotos ? c.fotos.length + " foto(s)" : "fotos não conferidas")); }); };
     L.push("Obra: " + nomeObra(o) + " · " + (o.codigo || ""), "Líder: " + (E.env.lider || "não informado"));
     if(pr) L.push("Peças concluídas de " + pr.de + " a " + pr.ate);
     L.push("", "Quantidades (na planta / concluídas):");
     Object.keys(k.tipos).sort().forEach(function(t){ L.push("- " + t + ": " + k.tipos[t].projeto + " / " + k.tipos[t].conc); });
     L.push("Fotos do DEPOIS: " + (E.fotos ? (k.conc.length - k.semDepois.length) + " de " + k.conc.length + " pontos" : "não conferidas"));
-    ls("Peças extras feitas", g.extras); ls("Outros serviços feitos (ocorrências)", g.feitos); ls("Posições canibalizadas (aviso, não é serviço)", g.canib); ls("Outros avisos", g.avisos);
+    ls("Peças extras feitas", g.extras); ls("Outros serviços feitos, peça do projeto (ocorrências)", g.feitos); if(g.duvida.length) ls("A CONFERIR: projeto ou extra", g.duvida); ls("Posições canibalizadas (aviso, não é serviço)", g.canib); ls("Outros avisos", g.avisos);
     L.push("", "Comentários especiais: " + (String(k.s.coment || "").trim() || "não informado"));
     L.push("Pendências: " + (p.tipo === "sem" ? "sem pendências" : p.tipo === "ha" ? (p.txt || "há, mas não descritas") : "não informado"));
     L.push("Finalizou: " + (k.s.finalizada ? k.s.finalizada.por + " em " + quando(k.s.finalizada.em) : "ainda não"), "Validou: " + (k.s.liberada ? k.s.liberada.por + " em " + quando(k.s.liberada.em) : "ainda não"));
@@ -337,7 +459,7 @@
   function pendTxt(k){ var p = k.s.pend; return p.tipo === "sem" ? "Sem pendências" : p.tipo === "ha" ? (String(p.txt || "").trim() || "Há, mas não descritas") : "Não informado"; }
   function separar(k){
     var l = k.ocs.filter(function(c){ return c.revisada; }), en = l.filter(function(c){ return c.r.destino === "entra"; }), f = function(t){ return en.filter(t); };
-    return { extras: f(function(c){ return c.r.oq === "feito" && c.r.extra; }), feitos: f(function(c){ return c.r.oq === "feito" && !c.r.extra; }), canib: f(function(c){ return c.r.oq === "canib"; }),
+    return { extras: f(function(c){ return ehFeito(c.r) && c.r.extra === true; }), duvida: f(function(c){ return ehFeito(c.r) && c.r.extra === "?"; }), feitos: f(function(c){ return ehFeito(c.r) && !c.r.extra; }), canib: f(function(c){ return c.r.oq === "canib"; }),
              avisos: f(function(c){ return c.r.oq === "visto" || c.r.oq === "outro"; }), fora: l.filter(function(c){ return c.r.destino === "fora"; }) };
   }
   function tabelaQtd(k){
@@ -345,7 +467,7 @@
     return '<table><tr><th>Peça</th><th>Na planta</th><th>Concluídas</th>' + (tem ? "<th>Faltam</th>" : "") + '</tr>' + Object.keys(k.tipos).sort().map(function(t){ var x = k.tipos[t];
       return "<tr><td>" + h(t) + "</td><td>" + x.projeto + "</td><td>" + x.conc + "</td>" + (tem ? "<td>" + (x.projeto > x.conc ? x.projeto - x.conc : "") + "</td>" : "") + "</tr>"; }).join("") + '</table>';
   }
-  function listaOc(l, comTipo){ return l.length ? l.map(function(c){ return '<div class="en-reg"><div><b>OC ' + h(c.x.n) + '</b> <span class="en-sub">' + h([c.x.dia ? dia(c.x.dia) : "", comTipo ? destinoTxt(c.r) : "", c.x.pecaRot || (c.x.peca ? rotPeca(c.x.peca) : "")].filter(Boolean).join(" · ")) + '</span><br>' + h(c.x.txt || "") + '</div>'
+  function listaOc(l, comTipo){ return l.length ? l.map(function(c){ return '<div class="en-reg"><div><b>OC ' + h(c.x.n) + '</b> <span class="en-sub">' + h([c.x.dia ? dia(c.x.dia) : "", comTipo ? destinoTxt(c.r) : "", c.x.pecaRot || (c.x.peca ? rotPeca(c.x.peca) : "")].filter(Boolean).join(" · ")) + '</span><br>' + h(c.x.txt || "") + (localTxt(c.r) ? '<br><b>Feito em:</b> ' + h(localTxt(c.r)) : "") + '</div>'
       + btFotos(c.id, c.fotos.length) + '</div>'; }).join("") : '<p class="en-sub">Nenhum registro.</p>'; }
   function parte(t, corpo, sub){ return '<section><h3>' + t + '</h3>' + (sub ? '<p class="en-sub">' + sub + '</p>' : "") + corpo + '</section>'; }
   function relatorio(o, k){
@@ -353,23 +475,27 @@
     return parte("Quantidades", tabelaQtd(k) + '<p>' + (E.fotos ? (k.conc.length - k.semDepois.length) + " de " + k.conc.length + " peças com foto do DEPOIS" : "Fotos não conferidas neste aparelho") + (pr ? '<br>Concluídas de ' + pr.de + ' a ' + pr.ate : "") + '</p>',
         "Projeto e remanejamento juntos. As extras não estão somadas aqui, nem itens do Anexo B que não são peça na planta (calços, chumbadores).")
       + parte("Comentários especiais", '<p>' + (h(String(k.s.coment || "").trim()).replace(/\n/g, "<br>") || "Não informado") + '</p>')
-      + parte("Peças extras feitas", listaOc(g.extras), "Fora do projeto.") + parte("Outros serviços feitos", listaOc(g.feitos), "Ocorrências feitas que não são peça extra.")
+      + parte("Peças extras feitas", listaOc(g.extras), "Fora do projeto.") + parte("Outros serviços feitos", listaOc(g.feitos), "Peça do projeto, no local ou em outro local.")
+      + (g.duvida.length ? parte("Projeto ou extra: ADM confere", listaOc(g.duvida)) : "")
       + parte("Posições canibalizadas", listaOc(g.canib), "Aviso: a peça saiu daqui para outro local. Não conta como serviço.") + parte("Outros avisos", listaOc(g.avisos))
       + parte("Pendências", '<p>' + h(pendTxt(k)).replace(/\n/g, "<br>") + '</p>');
   }
   function telaAdm(o, k){
-    var s = k.s;
+    var s = k.s, duv = separar(k).duvida;
     if(!s.finalizada) return '<article class="en-folha">' + titulo("Aguardando o líder", "A conferência começa depois que ele finalizar. Abaixo, como está agora.")
       + '<ul class="en-res">' + etapas(k).slice(0, 2).map(function(e){ return '<li><span>' + e.t + '</span><b>' + h(e.s) + '</b></li>'; }).join("") + '</ul>' + parte("Quantidades", tabelaQtd(k)) + parte("Ocorrências", listaOc(k.ocs, true)) + blocoIndice(k, "Lista das peças") + '</article>';
-    return '<article class="en-folha">' + titulo("Conferência do ADM", "Finalizada por " + h(s.finalizada.por) + " · " + h(quando(s.finalizada.em)))
+    return '<article class="en-folha">' + titulo("Conferência do ADM")
+      + '<div class="en-especial"><b>Envio especial de finalização da obra</b><br>' + h(s.finalizada.por) + " · " + h(quando(s.finalizada.em)) + (s.finalizada.fotos ? " · " + plural(s.finalizada.fotos, "foto nova", "fotos novas") : "") + '</div>'
+      + avisoFotos() + (duv.length ? '<div class="en-falta"><b>É do projeto ou extra?</b> O líder não sabia. Resolva para poder liberar.' + duv.map(function(c){ return '<p class="en-duv"><b>OC ' + h(c.x.n) + '</b> ' + h(c.x.txt || "") + (localTxt(c.r) ? '<br><b>Feito em:</b> ' + h(localTxt(c.r)) : "") + '</p><div class="en-linha">' + btFotos(c.id, c.fotos.length)
+          + '<button type="button" class="en-bt sec" data-adm-x="0" data-id="' + h(c.id) + '">Do projeto</button><button type="button" class="en-bt sec" data-adm-x="1" data-id="' + h(c.id) + '">Extra</button></div>'; }).join("") + '</div>' : "")
       + parte("Fora do relatório · só o ADM vê", listaOc(separar(k).fora, true)) + relatorio(o, k) + blocoIndice(k, "Lista das peças")
-      + (s.liberada ? '<p class="en-ok">✓ Liberada para o Darlan · ' + h(quando(s.liberada.em)) + '</p>' : '<div class="en-pe"><button type="button" class="en-bt" id="en-liberar">Validar e liberar para o Darlan</button></div><p class="en-sub">Correção em caso extremo é feita por código, sem devolver ao líder.</p>') + '</article>';
+      + (s.liberada ? '<p class="en-ok">✓ Liberada para o Darlan · ' + h(quando(s.liberada.em)) + '</p>' : '<div class="en-pe"><button type="button" class="en-bt' + (duv.length ? " espera" : "") + '" id="en-liberar">Validar e liberar para o Darlan</button></div><p class="en-sub">Correção em caso extremo é feita por código, sem devolver ao líder.</p>') + '</article>';
   }
   function telaDarlan(o, k){
     var s = k.s, r = relatorio(o, k);
     return '<article class="en-folha">' + (s.liberada ? titulo("Resumo para o relatório", h((o.codigo || "") + " · Líder " + (E.env.lider || "não informado")) + '<br>Finalizou: ' + h(s.finalizada.por + " · " + quando(s.finalizada.em)) + '<br>Validou: ' + h(s.liberada.por + " · " + quando(s.liberada.em)))
         : titulo("Aguardando liberação", "O Darlan só recebe depois que o ADM libera. Abaixo, a prévia do que chegaria."))
-      + '<button type="button" class="en-bt' + (s.liberada ? "" : " sec") + '" id="en-copiar">Copiar o resumo em texto</button><textarea id="en-texto" rows="8" readonly hidden></textarea>' + r + blocoIndice(k, "Lista das peças") + '</article>';
+      + '<button type="button" class="en-bt' + (s.liberada ? "" : " sec") + '" id="en-copiar">Copiar o resumo em texto</button><textarea id="en-texto" rows="8" readonly hidden></textarea>' + avisoFotos() + r + blocoIndice(k, "Lista das peças") + '</article>';
   }
   function repintar(){ var b = $e("entrega-corpo"), y = b.scrollTop; pintar(); b.scrollTop = y; }
   function pintar(){
@@ -377,9 +503,10 @@
     var k = contas(o); E.minis = []; URLS.forEach(function(u){ URL.revokeObjectURL(u); }); URLS = [];
     if(E.passo == null) E.passo = primeiraAberta(k);
     box.innerHTML = cab(o, k) + (E.aba === "lider" ? telaLider(o, k) : E.aba === "adm" ? telaAdm(o, k) : telaDarlan(o, k));
+    if(E.folga && E.aba === "lider" && E.passo === 1){ var fg = document.createElement("div"); fg.style.height = E.folga + "px"; box.appendChild(fg); }   /* deixa a tela parada quando a próxima ocorrência é mais curta */
     ligar(o, k);
   }
-  function ir(passo){ E.passo = passo; E.ponto = false; pintar(); $e("entrega-corpo").scrollTop = 0; }
+  function ir(passo){ E.folga = 0; E.passo = passo; E.ponto = false; pintar(); $e("entrega-corpo").scrollTop = 0; }
   function irPara(id){ if(/^oc-/.test(id)){ E.oc = id.replace(/^oc-/, ""); ir(1); } else ir(0); }
   function ligar(o, k){
     var box = $e("entrega-corpo"), b, todos = function(q, f){ box.querySelectorAll(q).forEach(f); };
@@ -402,14 +529,36 @@
     var daOc = function(f){ mudar(function(s){ f(s.oc[E.oc] = s.oc[E.oc] || {}); }); };
     if((b = $e("en-qual-oc"))) b.onchange = function(){ E.oc = $e("en-qual-oc").value; E.ponto = false; repintar(); };
     todos("[data-ponto]", function(x){ x.onclick = function(){ E.ponto = !E.ponto; repintar(); }; });
-    todos("[data-q]", function(x){ x.onclick = function(){ daOc(function(r){ var q = x.getAttribute("data-q"); if(r.oq !== q){ delete r.extra; r.oq = q; r.destino = oqDe(r)[3]; } }); }; });
-    todos("[data-x]", function(x){ x.onclick = function(){ daOc(function(r){ r.extra = x.getAttribute("data-x") === "1"; }); }; });
-    todos("[data-d]", function(x){ x.onclick = function(){ daOc(function(r){ var d = x.getAttribute("data-d"); if(r.destino !== d) delete r.extra; r.destino = d; }); }; });
+    todos("[data-q]", function(x){ x.onclick = function(){ daOc(function(r){ var q = x.getAttribute("data-q"); if(r.oq !== q){ E.areaEsc = null; delete r.extra; delete r.peca; delete r.localTxt; r.oq = q; r.destino = oqDe(r)[3]; } }); }; });
+    todos("[data-x]", function(x){ x.onclick = function(){ daOc(function(r){ var v = x.getAttribute("data-x"); r.extra = v === "?" ? "?" : v === "1"; }); }; });
+    todos("[data-adm-x]", function(x){ x.onclick = function(){ mudar(function(s){ var r = s.oc[x.getAttribute("data-id")]; r.extra = x.getAttribute("data-adm-x") === "1"; r.confere = quem(); }); }; });
+    /* onde foi feito */
+    var cand = $e("en-cand"), mostrar = function(ids, nada){
+      if(!cand) return;
+      if(ids.length === 1 && !nada.busca){ daOc(function(r){ r.peca = ids[0]; delete r.localTxt; }); return; }
+      cand.innerHTML = ids.length ? '<p class="en-sub">Qual destas?</p>' + ids.map(function(id){ return '<button type="button" class="en-bt sec" data-peca="' + h(id) + '">' + h(rotPeca(id)) + '</button>'; }).join("") : '<p class="en-sub">' + h(nada.txt || nada) + '</p>';
+      cand.querySelectorAll("[data-peca]").forEach(function(y){ y.onclick = function(){ daOc(function(r){ r.peca = y.getAttribute("data-peca"); delete r.localTxt; }); }; });
+    };
+    todos("[data-escolher]", function(m){ mapaEscolher(m, mostrar); });
+    if((b = $e("en-area"))) b.onchange = function(){ E.areaEsc = +$e("en-area").value; repintar(); };
+    if((b = $e("en-trocar-peca"))) b.onclick = function(){ daOc(function(r){ delete r.peca; }); };
+    if((b = $e("en-peca-busca"))) b.oninput = function(){ var q = this.value.trim().toLowerCase().split(/\s+/); if(q.join("").length < 2){ cand.innerHTML = ""; return; }
+      var l = Object.keys(E.pecas).filter(function(id){ var n = rotPeca(id).toLowerCase(); return q.every(function(w){ return n.indexOf(w) >= 0; }); });
+      mostrar(l.slice(0, 8), { busca: true, txt: "Nenhuma peça com esse texto." }); };
+    if((b = $e("en-local-txt"))) b.oninput = function(){ var v = this.value; mudar(function(s){ s.oc[E.oc].localTxt = v; }, true);
+      var c = contas(o).ocs.filter(function(y){ return y.id === E.oc; })[0]; $e("en-avancar").classList.toggle("espera", !c.revisada || c.precisaFoto); };
+    todos("[data-d]", function(x){ x.onclick = function(){ daOc(function(r){ var d = x.getAttribute("data-d"); r.destino = d; }); }; });
     if((b = $e("en-avancar"))) b.onclick = function(){
       var l = contas(o).ocs, i = l.map(function(c){ return c.id; }).indexOf(E.oc), c = l[i];
-      if(!c.revisada || c.precisaFoto){ aviso(c.precisaFoto ? "Tire a foto da peça extra para avançar." : !c.r.oq ? "Escolha o que aconteceu." : "Diga se é peça extra.", "erro"); avisoSome(3500); return; }
+      if(!c.revisada || c.precisaFoto){ aviso(c.precisaFoto ? "Tire a foto da peça para avançar." : !c.r.oq ? "Escolha o que aconteceu." : c.r.oq === "feitoem" && !localTxt(c.r) ? "Indique onde foi feito." : "Diga se a peça é do projeto ou extra.", "erro"); avisoSome(3500); return; }
       var prox = l.slice(i + 1).concat(l.slice(0, i)).filter(function(y){ return !y.revisada || y.precisaFoto; })[0];
-      if(prox){ E.oc = prox.id; ir(1); } else ir(2);
+      if(!prox){ ir(2); return; }
+      /* 22/12 (Gustavo): a tela fica parada nas respostas; quem sobe para reler é o dedo do líder. O 200 garante o texto da próxima à vista. */
+      var y0 = Math.max(200, $e("en-oque").getBoundingClientRect().top);
+      E.oc = prox.id; E.ponto = false; E.areaEsc = null; E.folga = 0; pintar();
+      box.scrollTop += $e("en-oque").getBoundingClientRect().top - y0;
+      var resto = Math.ceil($e("en-oque").getBoundingClientRect().top - y0);
+      if(resto > 1){ E.folga = resto; repintar(); box.scrollTop += resto; }
     };
     /* textos gravam enquanto digita e NÃO redesenham a tela (redesenhar no meio perdia o toque no botão seguinte) */
     if((b = $e("en-coment"))) b.oninput = function(){ var v = this.value; mudar(function(s){ s.coment = v; }, true); };
@@ -423,15 +572,17 @@
     $e("en-atualizar").onclick = function(){ abrir(true); };
     $e("en-zerar").onclick = function(){
       pergunta("Zerar as escolhas desta obra?", "Apaga só a revisão, os comentários, as pendências, a finalização e a liberação feitas aqui na Entrega. A planta e as fotos continuam.", "Zerar", "Cancelar").then(function(sim){
-        if(!sim) return; salvar(o, {}); E.aba = papel() === "adm" ? "adm" : "lider"; E.passo = null; E.oc = null; pintar(); box.scrollTop = 0; }); };
+        if(!sim) return; salvar(o, { desfeita: new Date().toISOString() }); E.aba = papel() === "adm" ? "adm" : "lider"; E.passo = null; E.oc = null; pintar(); box.scrollTop = 0; }); };
     if((b = $e("en-finalizar"))) b.onclick = function(){
       var kk = contas(o);
       if(kk.bloq.length){ irPara(kk.alvo[0]); return; }   /* com impedimento: leva ao primeiro item a corrigir */
-      pergunta("Finalizar " + nomeObra(o) + "?", "A obra vai para o ADM conferir e não volta para você." + (kk.avisos.length ? " " + kk.avisos.join(" ") : ""), "Finalizar", "Cancelar").then(function(sim){
-        if(!sim) return; mudar(function(s){ s.finalizada = { em: new Date().toISOString(), por: quem() }; }); registro("entrega teste: finalizada " + o.id); box.scrollTop = 0; });
+      if(!podeAbrir() || OBRA !== o){ aviso("Só quem marca a obra finaliza. No teste, escolha o papel Líder.", "erro"); avisoSome(5000); return; }
+      pergunta("Finalizar " + nomeObra(o) + "?", "Sai agora o envio especial de finalização para o ADM" + (faltaEnviar() && novas().length ? ", com " + plural(novas().length, "foto nova", "fotos novas") : "") + ". A obra não volta para você." + (kk.avisos.length ? " " + kk.avisos.join(" ") : ""), "Finalizar", "Cancelar").then(function(sim){
+        if(sim) finalizarObra(o); });
     };
-    if((b = $e("en-desfazer"))) b.onclick = function(){ E.passo = 3; mudar(function(s){ delete s.finalizada; delete s.liberada; }); };
+    if((b = $e("en-desfazer"))) b.onclick = function(){ E.passo = 3; mudar(function(s){ s.desfeita = s.finalizada.em; delete s.finalizada; delete s.liberada; }); };
     if((b = $e("en-liberar"))) b.onclick = function(){
+      if(separar(contas(o)).duvida.length){ aviso("Resolva primeiro se a peça é do projeto ou extra.", "erro"); avisoSome(4000); box.scrollTop = 0; return; }
       pergunta("Liberar para o Darlan?", "Vão as quantidades, os comentários, as pendências, as ocorrências que entram no relatório e as fotos das peças. As que ficaram de fora não vão.", "Validar e liberar", "Cancelar").then(function(sim){
         if(!sim) return; mudar(function(s){ s.liberada = { em: new Date().toISOString(), por: quem() }; }); registro("entrega teste: liberada " + o.id); box.scrollTop = 0; });
     };
@@ -468,7 +619,7 @@
     var o = OBRA; if(!o){ return; }
     if(E.carregando) return;
     if(!recarregar || E.obra !== o){ E.aba = papel() === "adm" ? "adm" : "lider"; }
-    E.obra = o; E.carregando = true; E.aberto = null; E.passo = null; E.oc = null; E.ponto = false;
+    E.obra = o; E.carregando = true; E.aberto = null; E.passo = null; E.oc = null; E.ponto = false; E.areaEsc = null;
     $e("entrega").hidden = false; $e("entrega-corpo").innerHTML = '<p class="en-nota">Lendo o último envio confirmado de ' + h(o.nome) + '…</p>';
     buscarPlanta(o).then(function(html){
       if(!html) throw new Error("planta não abriu (precisa de sinal na primeira vez)");
@@ -479,13 +630,13 @@
       if(env.indisponivel){ E.env = null; $e("entrega-corpo").innerHTML = '<div class="en-topo"><b>Entrega</b><button type="button" id="en-fechar">Voltar à planta</button></div><div class="en-st info"><b>Fechamento ainda não disponível para este tipo de obra.</b><br>A Entrega 0.4 cobre obra tradicional por peça. Rua/nível, remanejamento, módulo e 1.0 vêm depois.</div>'; $e("en-fechar").onclick = fechar; return; }
       if(!env.achou){ E.env = null; $e("entrega-corpo").innerHTML = '<div class="en-topo"><b>Entrega</b><button type="button" id="en-fechar">Voltar à planta</button></div><div class="en-st bloq"><b>Ainda não há envio completo desta obra.</b><br>A Entrega lê o que foi enviado. Faça ENVIAR na planta e volte aqui.</div>'; $e("en-fechar").onclick = fechar; return; }
       E.env = env;
-      return carregarFotos(o).then(function(){ pintar(); $e("entrega-corpo").scrollTop = 0; if(E.fotos && navigator.onLine) buscarFotos(true); });
+      return buscarFinal(o).then(function(f){ adotarFinal(o, f); }, function(){}).then(function(){ return carregarFotos(o); }).then(function(){ pintar(); $e("entrega-corpo").scrollTop = 0; if(E.fotos && navigator.onLine) buscarFotos(true); });
     }).catch(function(e){
       $e("entrega-corpo").innerHTML = '<div class="en-topo"><b>Entrega</b><button type="button" id="en-fechar">Voltar à planta</button></div><div class="en-st bloq"><b>Não deu para abrir a Entrega.</b><br>' + h(e.message || e) + '</div>';
       $e("en-fechar").onclick = fechar;
     }).then(function(){ E.carregando = false; });
   }
-  function fechar(){ $e("entrega").hidden = true; }
+  function fechar(){ if(E.ocupado){ aviso("Espere terminar de enviar.", "erro"); avisoSome(3000); return; } $e("entrega").hidden = true; }
 
   /* botão "Entrega" na faixa da obra: aparece quando a faixa aparece (obra aberta, marcando ou consultando) */
   function prender(){
@@ -496,11 +647,12 @@
     var ver = function(){
       var adm = papel() === "adm", consulta = !!CONSULTA, demo = !!(CONSULTA && CONSULTA.simulacao);
       b.hidden = f.hidden || !OBRA || demo || (consulta && !adm);
-      if(f.hidden) fechar();
+      if(f.hidden && !$e("entrega").hidden && !E.ocupado) fechar();
+      /* ADM: o botão já diz que a obra foi finalizada (uma consulta à pasta por obra aberta) */
+      var o = OBRA; if(!b.hidden) b.textContent = "Entrega" + (adm && E.finais[o.id] === true ? " · finalizada ✓" : "");
+      if(adm && !b.hidden && navigator.onLine && E.finais[o.id] === undefined){ E.finais[o.id] = null;
+        buscarFinal(o).then(function(x){ E.finais[o.id] = !!x; if(x && OBRA === o) ver(); }, function(){ delete E.finais[o.id]; }); }
     };
-    /* depois do ENVIAR pedido aqui: volta sozinha quando a faixa fica verde (SharePoint confirmou). Vale por 15 min. */
-    new MutationObserver(function(){ var v = E.voltar; if(!v || !$e("faixa-envio").classList.contains("ok")) return;
-      E.voltar = null; if(OBRA === v.obra && !CONSULTA && $e("entrega").hidden && Date.now() - v.em < 900000) abrir(false); }).observe($e("faixa-envio"), { attributes: true, attributeFilter: ["class"] });
     new MutationObserver(ver).observe(f, { attributes: true, attributeFilter: ["hidden"] }); ver();
   }
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", prender); else prender();

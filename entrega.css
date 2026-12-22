@@ -87,6 +87,16 @@
 #entrega progress{width:100%;height:12px;accent-color:#156f35;margin:0 0 12px}
 .en-nota{padding:20px 0;color:#435970}
 .en-st{background:#fff;border-radius:16px;padding:24px;margin:20px 0;border:1px solid #cedae6}
+/* 22/12, 2ª leva: outro local, projeto/extra e envio especial */
+.en-tres{grid-template-columns:repeat(3,1fr)}
+.en-campo{width:100%;min-height:50px;font:16px/1.4 system-ui,sans-serif;color:inherit;background:#fff;border:1px solid #829ab1;border-radius:9px;padding:12px;margin:8px 0 12px}
+.en-escolher{margin:8px 0 0}.en-escolher .en-mapa{height:340px}
+.en-cand{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin-bottom:12px}
+.en-cand p{grid-column:1/-1;margin:0!important}
+#entrega .en-cand button{text-align:left}
+.en-feitoem,.en-especial{background:#e8eef5;border-radius:9px;padding:10px 14px;margin:0 0 14px}
+#entrega-corpo .en-duv{margin:12px 0 8px;color:#0b1a2b}
+.en-ocupada #entrega-corpo{pointer-events:none}.en-ocupada article{opacity:.65}
 @media(max-width:970px){
 .en-etapas{display:block}
 .en-etapas>nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px;margin-bottom:14px;position:static}
@@ -95,4 +105,4 @@
 .en-etapas>nav i{width:28px;height:28px;font-size:14px}
 .en-etapas>nav small{font-size:14px}
 .en-etapas>article,.en-folha{padding:20px}}
-@media(max-width:640px){.en-onde{grid-template-columns:1fr}.en-etapas>nav{grid-template-columns:1fr 1fr!important}.en-topo label{font-size:0;gap:0}.en-oq{grid-template-columns:1fr}.en-etapas>article,.en-folha{padding:16px}}
+@media(max-width:640px){.en-onde{grid-template-columns:1fr}.en-etapas>nav{grid-template-columns:1fr 1fr!important}.en-topo label{font-size:0;gap:0}.en-oq,.en-tres{grid-template-columns:1fr}.en-etapas>article,.en-folha{padding:16px}}
