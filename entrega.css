@@ -50,3 +50,6 @@
 .en-anexo{border-left:6px solid #cfe0f0}
 .en-foco{outline:4px solid #d9a441;outline-offset:2px}
 #en-busca{width:100%;box-sizing:border-box;min-height:48px;font:16px system-ui;padding:8px 10px;border:2px solid #cfe0f0;border-radius:10px;margin:6px 0}
+.en-foto{min-height:48px;padding:4px 12px;border-radius:10px;border:1px solid #23415f;background:#e8eef5;color:#23415f;font:700 14px system-ui;white-space:nowrap}
+.en-lista li{align-items:center}
+.en-lista li[hidden]{display:none}
