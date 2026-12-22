@@ -96,7 +96,33 @@
 #entrega .en-cand button{text-align:left}
 .en-feitoem,.en-especial{background:#e8eef5;border-radius:9px;padding:10px 14px;margin:0 0 14px}
 #entrega-corpo .en-duv{margin:12px 0 8px;color:#0b1a2b}
-.en-ocupada #entrega-corpo{pointer-events:none}.en-ocupada article{opacity:.65}
+.en-ocupada #entrega-corpo{pointer-events:none}
+/* 22/12, Retorno 3 do Codex */
+#lista-obras [hidden]{display:none!important}
+#en-conferir{margin-bottom:18px}#en-conferir h2{font-size:18px;margin:14px 0 4px}#en-conferir .en-final{border-color:#4cc277}
+.en-tit{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.en-topo-oc{flex-wrap:nowrap!important;align-items:flex-start!important;margin-bottom:12px}
+.en-reg-oc{border-left:4px solid #2f6099;padding-left:14px;min-width:0;flex:1}.en-reg-oc span{color:#435970}
+#entrega-corpo .en-reg-oc .en-txt{margin:3px 0 0}
+#entrega .en-oq:not(.en-dois):not(.en-tres) button:nth-child(5){grid-column:1/-1}
+.en-vinc{display:flex;align-items:center;gap:14px;background:#e8eef5;border-radius:10px;padding:14px 16px;margin:12px 0}
+.en-vinc>div{min-width:0}.en-vinc span{display:block;color:#435970}.en-vinc strong{font-size:18px;overflow-wrap:anywhere}.en-vinc .en-link{margin-left:auto}
+.en-reg>div{min-width:0;flex:1}.en-reg .en-vinc strong{font-size:16px}
+.en-incluir{display:flex;align-items:center;gap:10px;min-height:50px;font-weight:650;cursor:pointer}.en-incluir input{width:22px;height:22px;accent-color:#156f35}
+#en-modal{position:absolute;inset:0;z-index:5;background:#0b1a2ba8;display:grid;place-items:center;padding:12px;font:16px/1.45 system-ui,sans-serif;text-align:left}
+#en-modal>div{background:#fff;border-radius:16px;padding:20px;width:min(860px,100%);max-height:100%;overflow:auto}
+#en-modal h2,#en-modal h3,#en-modal p{margin:0 0 10px}#en-modal h2{font-size:24px;margin:0}#en-modal h3{font-size:18px}#en-modal .en-sub{color:#435970}
+#en-modal .en-mapa{height:clamp(240px,46vh,480px)}
+.en-m-dica{min-height:50px;margin:8px 0}.en-m-dica p{margin:0!important}
+.en-abas{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#e8eef5;padding:5px;border-radius:12px;margin-bottom:10px}
+#entrega .en-abas button{border:0;background:none;border-radius:9px;color:#0b1a2b}#entrega .en-abas .on{background:#14324f;color:#fff}
+.en-cand h3{grid-column:1/-1;margin:12px 0 0!important}
+#entrega .en-mapa-bt .en-centro{width:auto;font-size:16px;padding:0 14px}
+.en-fase{display:flex;align-items:center;gap:14px;min-height:58px;border-bottom:1px solid #d7e0ea}.en-fase span{margin-left:auto;color:#435970}
+.en-fase i{font-style:normal;flex:none;width:34px;height:34px;border:1px solid #7290ac;border-radius:50%;display:grid;place-items:center}
+.en-fase .ok{background:#d9f5e3;color:#116532;border:0}.en-fase .now{background:#14324f;color:#fff;border:0}
+#entrega .en-especial{background:#0f2238;color:#fff;border-radius:12px;padding:18px 20px}#entrega-corpo .en-especial h2{margin-bottom:6px}
+.en-tudo{background:#d9f5e3;color:#116532;border-radius:10px;padding:14px 16px;font-weight:650}
 @media(max-width:970px){
 .en-etapas{display:block}
 .en-etapas>nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px;margin-bottom:14px;position:static}
