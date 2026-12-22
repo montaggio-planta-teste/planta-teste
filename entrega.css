@@ -53,3 +53,22 @@
 .en-foto{min-height:48px;padding:4px 12px;border-radius:10px;border:1px solid #23415f;background:#e8eef5;color:#23415f;font:700 14px system-ui;white-space:nowrap}
 .en-lista li{align-items:center}
 .en-lista li[hidden]{display:none}
+/* 22/12: planta ao lado, foto na Entrega, "O que aconteceu?" */
+.en-onde{display:flex;gap:12px;margin:8px 0;width:100%}
+.en-mapa{position:relative;flex:1 1 60%;height:300px;border:2px solid #cfe0f0;border-radius:10px;overflow:hidden;background:#fff}
+.en-mapa iframe{border:0;width:100%;height:100%;display:block}
+.en-mapa-bt{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
+.en-mapa-bt button{width:48px;height:48px;border-radius:10px;border:2px solid #0f2742;background:#fff;color:#0f2742;font:800 24px system-ui}
+.en-onde-a{flex:1 1 40%;display:flex;flex-direction:column;gap:8px}
+.en-lista li.en-li-mapa{display:block}
+@media(max-width:620px){.en-onde{flex-direction:column}.en-mapa{flex:none}}
+.en-oq{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:8px}
+.en-oq button{min-height:56px;padding:6px 12px;border-radius:10px;border:2px solid #23415f;background:#fff;color:#23415f;text-align:left;font:15px system-ui}
+.en-oq b,.en-oq small{display:block}
+.en-oq button.on{background:#23415f;color:#fff}
+.en-oq button.on small{color:#cfe0f0}
+.en-minis{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.en-minis figure{margin:0;width:120px;font-size:13px}
+.en-minis img{width:120px;height:90px;object-fit:cover;border-radius:8px;display:block}
+.en-envio{border-left:8px solid #d9a441}
+.en-envio>small{display:block;margin-top:6px}
