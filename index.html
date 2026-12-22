@@ -115,8 +115,25 @@ button.mini{min-height:36px;border:1px solid #b8741a;border-radius:8px;backgroun
 .conf-nao{background:var(--azul2);color:#fff}
 .conf-sim{background:#b8741a;color:#fff;border-color:#d9a441!important}
 .conf-sim:disabled{opacity:.45}
+/* cartão "Planta sem envio" (22/12/2026, desenho do Codex aprovado pelo Gustavo): vale só com a classe sem-envio */
+#confirma.sem-envio{overflow:auto;line-height:1.5}
+#confirma.sem-envio .caixa{margin:auto;width:min(500px,100%);min-width:0;padding:26px;border:1px solid #446787;border-radius:18px;background:#14324f;box-shadow:0 18px 54px rgba(2,14,29,.4);overflow-wrap:anywhere}
+#confirma.sem-envio #conf-modo{display:flex;align-items:center;gap:9px;color:#b6dafb;font-weight:650}
+#confirma.sem-envio #conf-tit{margin:10px 0 16px;font-size:27px;line-height:1.22;letter-spacing:-.5px;color:#fff}
+#confirma.sem-envio #conf-tit:focus{outline:none}
+#confirma.sem-envio #conf-obra{display:block;font-size:18px;font-weight:700;line-height:1.35;white-space:pre-line;color:#fff}
+#confirma.sem-envio #conf-resp{margin:4px 0 0;color:#c4d7ea}
+#confirma.sem-envio #conf-txt{margin:18px 0 22px;padding-top:16px;border-top:1px solid #42617f;color:var(--texto)}
+#confirma.sem-envio #conf-bts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0}
+#confirma.sem-envio #conf-bts button{min-height:54px;padding:10px 8px;font-weight:700;color:#fff}
+#confirma.sem-envio #conf-bts .conf-nao{background:transparent;border-color:#7595b3}
+#confirma.sem-envio #conf-bts .conf-sim{background:#156f35;border-color:#51ae72!important}
+body:has(#confirma.sem-envio:not([hidden])) #t-msg{display:none}
+@media(max-width:440px){#confirma.sem-envio{padding:12px}#confirma.sem-envio .caixa{padding:20px}#confirma.sem-envio #conf-tit{font-size:24px}
+  #confirma.sem-envio #conf-bts{grid-template-columns:1fr;gap:10px}#confirma.sem-envio #conf-txt{margin:16px 0 18px}}
+@media(max-height:450px){#confirma.sem-envio{padding:8px}#confirma.sem-envio .caixa{padding:14px 18px}#confirma.sem-envio #conf-tit{margin:4px 0 8px;font-size:23px}#confirma.sem-envio #conf-txt{margin:10px 0;padding-top:8px}}
 </style>
-<link rel="stylesheet" href="entrega.css?v=0.4-prototipo-7">
+<link rel="stylesheet" href="entrega.css?v=0.4-prototipo-8">
 </head><body>
 <section class="tela" id="t-entrar" hidden>
   <img src="icone-192.png" width="84" height="84" alt="">
@@ -169,11 +186,11 @@ button.mini{min-height:36px;border:1px solid #b8741a;border-radius:8px;backgroun
   <label for="fh-ate">Até (opcional)</label><input id="fh-ate" type="date">
   <div class="bts"><button id="fh-cancelar" type="button">Cancelar</button><button id="fh-salvar" type="button">Salvar</button></div>
 </div></div>
-<div id="confirma" hidden role="dialog" aria-modal="true" aria-labelledby="conf-tit"><div class="caixa"><h2 id="conf-tit"></h2><p id="conf-txt"></p><div id="conf-bts"></div></div></div>
+<div id="confirma" hidden role="dialog" aria-modal="true" aria-labelledby="conf-tit"><div class="caixa"><div id="conf-modo" hidden><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.3"/></svg>Só consulta</div><h2 id="conf-tit"></h2><strong id="conf-obra" hidden></strong><p id="conf-resp" hidden></p><p id="conf-txt"></p><div id="conf-bts"></div></div></div>
 <script src="vendor/msal-browser-4.28.1.min.js"></script>
 <script src="nucleo.js?v=0.3-teste"></script>
 <script src="app.js?v=0.3-teste"></script>
-<script src="entrega.js?v=0.4-prototipo-7"></script>
+<script src="entrega.js?v=0.4-prototipo-8"></script>
 <div style="position:fixed;left:0;bottom:0;z-index:30;background:#b8741a;color:#fff;font:800 12px system-ui;padding:3px 10px;border-top-right-radius:8px">SITE DE TESTE · nada vai para as obras</div>
 <section id="entrega" hidden aria-label="Entrega da obra"><div id="entrega-corpo"></div></section>
 </body></html>

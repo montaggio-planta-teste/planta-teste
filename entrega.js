@@ -195,6 +195,32 @@
 
   /* ---------- pedaço da planta ao lado do item (22/12) ----------
      Desenho da própria planta (estilo + SVG da aba), sem os programas dela, num quadro separado. Só mostra. */
+  /* símbolos da 1.07 (22/12, Gustavo): ANEL vazado = peça no desenho; PINO = local real; seta entre os dois. Tamanho fixo na tela. */
+  function ponto(d, s, tipo, p, n, cor){
+    var g = d.createElementNS("http://www.w3.org/2000/svg", "g"); g.setAttribute("style", "pointer-events:none"); g._p = p; g.setAttribute("class", "en-" + tipo);
+    var tx = function(y, c){ return '<text y="' + y + '" style="font:700 ' + (String(n).length > 2 ? 9 : 12) + 'px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central;fill:' + c + ';stroke:none">' + h(n) + '</text>'; };
+    g.innerHTML = tipo === "anel" ? '<circle r="14" style="fill:#fff;stroke:' + cor + ';stroke-width:4"/>' + tx(0, cor)
+      : '<path d="M0 0 L-8.5 -15 A13 13 0 1 1 8.5 -15 Z" style="fill:' + cor + ';stroke:#fff;stroke-width:2.5;stroke-linejoin:round"/>' + tx(-24, "#fff");
+    s.appendChild(g); return g;
+  }
+  function seta(d, s, a, b, cor){
+    var g = d.createElementNS("http://www.w3.org/2000/svg", "g"); g.setAttribute("style", "pointer-events:none"); g.setAttribute("class", "en-seta"); g._a = a; g._b = b;
+    g.innerHTML = '<line style="stroke:' + cor + ';stroke-width:3px;stroke-dasharray:8 6;vector-effect:non-scaling-stroke;fill:none"/><polygon style="fill:' + cor + ';stroke:none"/>';
+    s.appendChild(g); return g;
+  }
+  function escalar(s, u){   /* u = unidades da planta por pixel */
+    [].forEach.call(s.querySelectorAll(".en-anel,.en-pino"), function(g){ g.setAttribute("transform", "translate(" + g._p.x + " " + g._p.y + ") scale(" + u + ")"); });
+    [].forEach.call(s.querySelectorAll(".en-seta"), function(g){
+      var a = g._a, b = g._b, L = Math.hypot(b.x - a.x, b.y - a.y) || 1, x = (b.x - a.x) / L, y = (b.y - a.y) / L, i = Math.min(L * 0.3, 16 * u), c = Math.min(L * 0.4, 13 * u), w = 6.5 * u, f = L - Math.min(L * 0.1, 3 * u), l = g.firstChild;
+      l.setAttribute("x1", a.x + x * i); l.setAttribute("y1", a.y + y * i); l.setAttribute("x2", a.x + x * (f - c)); l.setAttribute("y2", a.y + y * (f - c));
+      var q = { x: a.x + x * (f - c), y: a.y + y * (f - c) };
+      g.lastChild.setAttribute("points", (a.x + x * f) + "," + (a.y + y * f) + " " + (q.x - y * w) + "," + (q.y + x * w) + " " + (q.x + y * w) + "," + (q.y - x * w)); });
+  }
+  function centro(d, s, id){ var e = id && d.getElementById(id); if(!e || !e.getBBox) return null;
+    var b = e.getBBox(), p = s.createSVGPoint(); p.x = b.x + b.width / 2; p.y = b.y + b.height / 2; p = p.matrixTransform(s.getCTM().inverse().multiply(e.getCTM())); return { x: p.x, y: p.y }; }
+  /* onde a ocorrência fica no desenho: a peça dela, ou o ponto tocado */
+  function pontoOc(d, s, x){ return centro(d, s, x && x.peca) || (x && typeof x.x === "number" ? { x: x.x, y: x.y } : null); }
+  var ROSA = "#c2185b";
   function areaDe(tipo, id){
     var secs = (E.html || "").match(/<script type="text\/plain" data-area="\d+">[\s\S]*?<\/script>/g) || [], i;
     if(tipo === "peca"){ for(i = 0; i < secs.length; i++) if(secs[i].indexOf('id="' + id + '"') >= 0) return secs[i]; return null; }
@@ -211,7 +237,7 @@
       + "#planta{position:absolute!important;inset:0;width:100%!important;height:100%!important;display:block!important;background:#fff;pointer-events:none}*{animation:none!important}</style>"
       + sec.replace(/^<script[^>]*>/, "").replace(/<\/script>$/, "");
     function enq(){ var s = fr.contentDocument && fr.contentDocument.getElementById("planta"); if(!s || !base) return; var w = base.w * z, hh = base.h * z;
-      s.setAttribute("viewBox", (base.x - w / 2) + " " + (base.y - hh / 2) + " " + w + " " + hh); }
+      s.setAttribute("viewBox", (base.x - w / 2) + " " + (base.y - hh / 2) + " " + w + " " + hh); escalar(s, w / Math.min(fr.clientWidth, fr.clientHeight)); }
     fr.onload = function(){
       var d = fr.contentDocument, s = d && d.getElementById("planta"); if(!s) return;
       var vb = s.viewBox.baseVal, W = vb.width, H = vb.height, reg = E.vis.reg || {};
@@ -220,8 +246,16 @@
       if(oc){ px = oc.x; py = oc.y; }
       else { if(!el) return; var bb = el.getBBox(), m = s.getCTM().inverse().multiply(el.getCTM()), p = s.createSVGPoint(); p.x = bb.x + bb.width / 2; p.y = bb.y + bb.height / 2; p = p.matrixTransform(m); px = p.x; py = p.y;
         r = Math.max(r, Math.max(bb.width, bb.height) * 0.7); el.classList.add("sel"); }
-      var c = d.createElementNS("http://www.w3.org/2000/svg", "circle"); c.setAttribute("cx", px); c.setAttribute("cy", py); c.setAttribute("r", r); c.setAttribute("id", "en-alvo");
-      c.setAttribute("style", "fill:none;stroke:#a65a00;stroke-width:6px;vector-effect:non-scaling-stroke"); s.appendChild(c);
+      var par = cx.hasAttribute("data-par") && contas(E.obra).ocs.filter(function(y){ return y.id === id; })[0], A = null, B = null;
+      if(par){ var o1 = par.ori, o2 = par.loc;
+        A = pontoOc(d, s, o1.x); B = o2 ? (o2.x.area === o1.x.area || nomesAreas().length < 2 ? pontoOc(d, s, o2.x) : null) : centro(d, s, par.r.peca); }
+      if(A && B){ seta(d, s, A, B, ROSA); ponto(d, s, "anel", A, o1.x.n, ROSA); ponto(d, s, "pino", B, o2 ? o2.x.n : o1.x.n, ROSA);
+        px = (A.x + B.x) / 2; py = (A.y + B.y) / 2; r = Math.max(r * 0.8, Math.abs(A.x - B.x) / 9, Math.abs(A.y - B.y) / 8); }
+      else if(oc) ponto(d, s, "pino", { x: px, y: py }, oc.n, ROSA);
+      else {
+        var c = d.createElementNS("http://www.w3.org/2000/svg", "circle"); c.setAttribute("cx", px); c.setAttribute("cy", py); c.setAttribute("r", r); c.setAttribute("id", "en-alvo");
+        c.setAttribute("style", "fill:none;stroke:#a65a00;stroke-width:6px;vector-effect:non-scaling-stroke"); s.appendChild(c); }
+      cx.setAttribute("data-simbolos", A && B ? "par" : oc ? "pino" : "peca");
       base = { x: px, y: py, w: r * 14, h: r * 14, max: Math.max(W, H) * 1.05 / (r * 14), cx: vb.x + W / 2, cy: vb.y + H / 2 }; enq(); cx.setAttribute("data-pronto", "1");
     };
     var bs = document.createElement("div"); bs.className = "en-mapa-bt";
@@ -235,11 +269,11 @@
   function areaDaOc(id){ return Math.max(0, nomesAreas().indexOf(((E.vis.oc || {})[id] || {}).area)); }
   function mapaEscolher(cx, achou){
     var i = +cx.getAttribute("data-area-i"), sec = secoes()[i], oc = (E.vis.oc || {})[cx.getAttribute("data-id")] || {}; if(!sec){ cx.innerHTML = "<p>Planta não disponível. Procure pelo código.</p>"; return; }
-    var est = (E.html.match(/<style[^>]*>[\s\S]*?<\/style>/g) || []).join(""), fr = document.createElement("iframe"), v = null, v0 = null, W, H, pts = [], s;
+    var est = (E.html.match(/<style[^>]*>[\s\S]*?<\/style>/g) || []).join(""), fr = document.createElement("iframe"), v = null, v0 = null, W, H, pts = [], pinos = [], s;
     fr.title = "Toque na peça"; fr.setAttribute("sandbox", "allow-same-origin");
     fr.srcdoc = "<!doctype html><meta charset=utf-8>" + est + "<style>html,body{margin:0!important;padding:0!important;height:100%!important;overflow:hidden!important;background:#fff!important;display:block!important;touch-action:none!important}"
       + "#planta{position:absolute!important;inset:0;width:100%!important;height:100%!important;display:block!important;background:#fff;touch-action:none!important}*{animation:none!important}</style>" + sec.replace(/^<script[^>]*>/, "").replace(/<\/script>$/, "");
-    function enq(){ if(v) s.setAttribute("viewBox", (v.x - v.w / 2) + " " + (v.y - v.h / 2) + " " + v.w + " " + v.h); }
+    function enq(){ if(v) s.setAttribute("viewBox", (v.x - v.w / 2) + " " + (v.y - v.h / 2) + " " + v.w + " " + v.h); if(v) escalar(s, esc_()); }
     function esc_(){ return v.w / Math.min(fr.clientWidth, fr.clientHeight); }   /* unidades da planta por pixel (quadro v é quadrado) */
     fr.onload = function(){
       var d = fr.contentDocument; s = d && d.getElementById("planta"); if(!s) return;
@@ -250,8 +284,14 @@
       var aqui = i === areaDaOc(cx.getAttribute("data-id")) && typeof oc.x === "number", l = Math.max(W, H) / 60 * 14;
       function marca(id, x, y, cor){ var c = d.getElementById(id); if(!c){ c = d.createElementNS("http://www.w3.org/2000/svg", "circle"); c.id = id; s.appendChild(c); }
         c.setAttribute("cx", x); c.setAttribute("cy", y); c.setAttribute("r", Math.max(W, H) / 60); c.setAttribute("style", "fill:none;stroke:" + cor + ";stroke-width:6px;vector-effect:non-scaling-stroke;pointer-events:none"); }
-      if(aqui) marca("en-origem", oc.x, oc.y, "#a65a00");
-      v = aqui ? { x: oc.x, y: oc.y, w: l, h: l } : { x: vb.x + W / 2, y: vb.y + H / 2, w: Math.max(W, H), h: Math.max(W, H) }; v0 = Object.assign({}, v); enq();
+      var eu = cx.getAttribute("data-id"), meu = aqui ? pontoOc(d, s, oc) : null;
+      juntaveis(eu).forEach(function(y){ if(areaDaOc(y.id) !== i) return; var q = pontoOc(d, s, y.x); if(!q) return; ponto(d, s, "pino", q, y.x.n, "#435970"); pinos.push({ id: y.id, x: q.x, y: q.y }); });
+      if(meu) ponto(d, s, "anel", meu, oc.n, ROSA).id = "en-origem";
+      v = meu ? { x: meu.x, y: meu.y, w: l, h: l } : { x: vb.x + W / 2, y: vb.y + H / 2, w: Math.max(W, H), h: Math.max(W, H) }; 
+      /* a ocorrência provável (fala em troca ou outro local) já aparece inteira ao abrir */
+      var pv = meu && pinos.filter(function(q){ return /outr[oa]s? (local|lugar)|trocad/i.test(E.vis.oc[q.id].txt || ""); })[0];
+      if(pv){ var lado = Math.max(Math.abs(pv.x - meu.x), Math.abs(pv.y - meu.y)) * 1.7; if(lado < Math.max(W, H) * 0.6){ v.x = (pv.x + meu.x) / 2; v.y = (pv.y + meu.y) / 2; v.w = v.h = Math.max(l, lado); } }
+      v0 = Object.assign({}, v); enq();
       var a = null;
       d.addEventListener("pointerdown", function(e){ if(a) return; a = { id: e.pointerId, x: e.clientX, y: e.clientY, vx: v.x, vy: v.y, moveu: false }; e.preventDefault(); });
       d.addEventListener("pointermove", function(e){ if(!a || e.pointerId !== a.id) return; var dx = e.clientX - a.x, dy = e.clientY - a.y;
@@ -260,8 +300,9 @@
       d.addEventListener("pointerup", function(e){ if(!a || e.pointerId !== a.id) return; var m = a.moveu; a = null; if(m) return;
         var p = s.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; p = p.matrixTransform(s.getScreenCTM().inverse());
         var r = pts.map(function(q){ return { id: q.id, d: Math.hypot(q.x - p.x, q.y - p.y) / esc_() }; }).filter(function(q){ return q.d < 44; }).sort(function(m1, m2){ return m1.d - m2.d; });
+        var ocs = pinos.map(function(q){ var dx = (q.x - p.x) / esc_(), dy = (q.y - p.y) / esc_(); return { id: q.id, d: Math.min(Math.hypot(dx, dy), Math.hypot(dx, dy - 24)) }; }).filter(function(q){ return q.d < 26; }).sort(function(m1, m2){ return m1.d - m2.d; }).map(function(q){ return q.id; });
         if(r.length) marca("en-toque", p.x, p.y, "#14324f");
-        achou(r.slice(0, 8).map(function(q){ return q.id; }), "Nenhuma peça nesse ponto. Aproxime ou toque mais perto."); });
+        achou(ocs.concat(r.map(function(q){ return q.id; })).slice(0, 8), "Nenhuma peça nesse ponto. Aproxime ou toque mais perto."); });
       cx.setAttribute("data-pronto", "1");
     };
     var bs = document.createElement("div"); bs.className = "en-mapa-bt";
@@ -306,9 +347,14 @@
     var ocs = listaOcs(env).map(function(p){
       var id = p[0], x = p[1], r = s.oc[id] || {}, fotos = fotosDe(id);
       var entra = !!r.oq && r.destino === "entra", feito = ehFeito(r), resp = r.extra === true || r.extra === false || r.extra === "?";
-      if(r.oq === "feitoem") resp = resp && !!(r.peca || String(r.localTxt || "").trim());
+      if(r.oq === "feitoem") resp = resp && !!localTxt(r);
       return { id: id, x: x, r: r, fotos: fotos, revisada: !!r.oq && (r.destino === "fora" || (entra && (!feito || resp))), precisaFoto: entra && feito && (r.extra === true || r.extra === "?") && !fotos.length };
     });
+    /* 22/12 (Gustavo): duas ocorrências que contam o MESMO serviço. A resposta mora numa só (r.par);
+       a outra vai junto e não aparece de novo. ori = peça do desenho; loc = local real (a que tem peça ligada é a origem). */
+    ocs.forEach(function(c){ var p = c.r.oq === "feitoem" && c.r.par && !c.junto ? ocs.filter(function(y){ return y.id === c.r.par && y !== c && !y.par; })[0] : null; c.ori = c.ori || c; if(!p) return;
+      c.par = p; p.junto = c; if(!c.x.peca && p.x.peca){ c.ori = p; c.loc = c; } else c.loc = p; p.ori = c.ori; p.loc = c.loc;
+      p.revisada = true; p.precisaFoto = false; if(p.fotos.length) c.precisaFoto = false; });
     /* bloqueios = só os do PLANO §8.3 (retorno 1 do Codex: pendência vazia NÃO bloqueia; fica "Não informado" à vista).
        Cada bloqueio leva ao primeiro item a corrigir (alvo = id do bloco na tela). */
     var bloq = [], alvo = [];
@@ -389,33 +435,49 @@
   function opcoes(c){ return OQ.filter(function(q){ return q[0] !== "canib" || c.r.oq === "canib" || /canibal/i.test(c.x.txt || ""); }); }
   function ehFeito(r){ return r.oq === "feito" || r.oq === "feitoem"; }
   function oqDe(r){ return OQ.filter(function(q){ return q[0] === r.oq; })[0] || null; }
-  function localTxt(r){ return r.oq !== "feitoem" ? "" : r.peca ? rotPeca(r.peca) : String(r.localTxt || "").trim(); }
+  function localTxt(r){ return r.oq !== "feitoem" ? "" : r.par ? ((E.vis.oc || {})[r.par] && !E.vis.oc[r.par].apagada ? "Junto com a OC " + E.vis.oc[r.par].n : "") : r.peca ? rotPeca(r.peca) : String(r.localTxt || "").trim(); }
   function tipoTxt(r){ return r.extra === true ? "peça extra, fora do projeto" : r.extra === false ? "peça do projeto" : r.extra === "?" ? "projeto ou extra: ADM confere" : ""; }
   function destinoTxt(r){ var q = oqDe(r); if(!q) return "Não revisada";
     return q[1] + " · " + (r.destino === "fora" ? "fica de fora (só o ADM vê)" : ehFeito(r) ? ["entra no relatório", tipoTxt(r)].filter(Boolean).join(" · ") : "entra como aviso"); }
   /* ocorrência -> peça onde o serviço foi feito (Retorno 3 do Codex) */
-  function vinculo(c, mudar){
-    var ori = c.x.pecaRot || (c.x.peca ? rotPeca(c.x.peca) : "Ponto marcado na planta");
-    return '<div class="en-vinc"><div><span>Ocorrência ' + h(c.x.n) + '</span><strong>' + h(ori) + '</strong></div><b aria-label="feito em">→</b><div><span>Serviço feito em</span><strong>' + h(localTxt(c.r)) + '</strong></div>'
-      + (mudar ? '<button type="button" class="en-link" data-local="1">Alterar</button>' : "") + '</div>';
+  function ondeTxt(c){ return c.x.pecaRot || (c.x.peca ? rotPeca(c.x.peca) : "Ponto marcado na planta"); }
+  function rotOc(id){ var x = E.vis.oc[id]; return "OC " + x.n + " · " + (String(x.txt || "").trim().slice(0, 60) || "sem texto"); }
+  function feitoTxt(c){ return c.par ? "local da OC " + c.loc.x.n + (c.loc.x.peca ? " (" + ondeTxt(c.loc) + ")" : "") : localTxt(c.r); }
+  function nomeOc(c){ return "OC " + c.x.n + (c.par ? " + OC " + c.par.x.n : ""); }
+  function simbolo(tipo, n){ return '<svg class="en-sim" viewBox="-17 ' + (tipo === "anel" ? "-17 34 34" : "-39 34 41") + '" aria-hidden="true">' + (tipo === "anel" ? '<circle r="14" fill="#fff" stroke="#c2185b" stroke-width="4"/><text y="4.5" fill="#c2185b">' : '<path d="M0 0 L-8.5 -15 A13 13 0 1 1 8.5 -15 Z" fill="#c2185b"/><text y="-19.5" fill="#fff">') + h(n) + '</text></svg>'; }
+  /* outras ocorrências que podem ser o mesmo serviço: as que falam em troca ou outro lugar e as do mesmo dia primeiro */
+  function juntaveis(id){
+    var eu = (E.vis.oc || {})[id] || {}, f = function(y){ return (/outr[oa]s? (local|lugar)|trocad/i.test(y.x.txt || "") ? 2 : 0) + (y.x.dia && y.x.dia === eu.dia ? 1 : 0); };
+    return contas(E.obra).ocs.filter(function(y){ return y.id !== id && !y.par && !y.junto && !(eu.peca && eu.peca === y.x.peca); }).sort(function(a, b){ return f(b) - f(a) || a.x.n - b.x.n; });
   }
+  /* mapa = mostra o desenho (só na conferência; nas listas o texto basta) */
+  function vinculo(c, mudar, mapa_){
+    var l = c.par ? ondeTxt(c.loc) : localTxt(c.r), noMapa = mapa_ && (c.par || c.r.peca);
+    return '<div class="en-par">' + '<div class="en-vinc">' + simbolo("anel", c.ori.x.n) + '<div><span>Peça no projeto · OC ' + h(c.ori.x.n) + '</span><strong>' + h(ondeTxt(c.ori)) + '</strong></div><b aria-label="feita em">→</b>' + simbolo("pino", c.par ? c.loc.x.n : c.ori.x.n)
+      + '<div><span>Feita aqui' + (c.par ? " · OC " + h(c.loc.x.n) : "") + '</span><strong>' + h(l) + '</strong></div>' + (mudar ? '<button type="button" class="en-link" data-local="1">Alterar</button>' : "") + '</div>'
+      + (noMapa ? '<div class="en-mapa" data-mapa="oc" data-par="1" data-id="' + h(c.id) + '"></div>' : "")
+      + (c.par ? '<p class="en-junta">As duas ocorrências contam como <b>um serviço só</b>.</p>' : "") + '</div>';
+  }
+  function fotosPar(c){ return c.par ? '<div class="en-fpar">' + [[c.ori, "Peça no projeto"], [c.loc, "Local real"]].map(function(a){ return '<div><span class="en-sub">' + a[1] + ' · OC ' + h(a[0].x.n) + '</span>' + btFotos(a[0].id, a[0].fotos.length) + '</div>'; }).join("") + '</div>' : btFotos(c.id, c.fotos.length); }
   function fecharLocal(){ var m = $e("en-modal"); if(m) m.remove(); }
   function abrirLocal(c, aba, escolher){
     fecharLocal();
     var m = document.createElement("div"), ns = nomesAreas(), i = E.areaEsc == null ? areaDaOc(c.id) : E.areaEsc, r = c.r, cand; m.id = "en-modal";
     m.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Onde foi feito?"><div class="en-linha en-entre"><h2>Onde foi feito?</h2><button type="button" class="en-link" id="en-m-cancelar">Cancelar</button></div>'
       + '<p class="en-sub">OC ' + h(c.x.n) + ' · ' + h(c.x.pecaRot || (c.x.peca ? rotPeca(c.x.peca) : c.x.txt || "")) + ' → escolha o destino</p>'
-      + '<div class="en-abas">' + ["Planta", "Buscar código", "Fora da planta"].map(function(x, j){ return '<button type="button" data-aba="' + j + '" class="' + (j === aba ? "on" : "") + '">' + x + '</button>'; }).join("") + '</div>'
-      + (aba === 0 ? '<div class="en-linha en-entre en-m-dica"><p class="en-sub">Arraste a planta e toque na peça.' + (i === areaDaOc(c.id) ? " A ocorrência está em âmbar." : "") + '</p>' + (ns.length > 1 ? '<select id="en-area" aria-label="Aba da planta">' + ns.map(function(n, j){ return '<option value="' + j + '"' + (j === i ? " selected" : "") + '>' + h(n) + '</option>'; }).join("") + '</select>' : "") + '</div>'
+      + '<div class="en-abas">' + [[0, "Planta"], [3, "Outra ocorrência"], [1, "Buscar código"], [2, "Fora da planta"]].map(function(x){ return '<button type="button" data-aba="' + x[0] + '" class="' + (x[0] === aba ? "on" : "") + '">' + x[1] + '</button>'; }).join("") + '</div>'
+      + (aba === 0 ? '<div class="en-linha en-entre en-m-dica"><p class="en-sub">Toque na peça ou no pino de outra ocorrência.' + (i === areaDaOc(c.id) ? " O anel rosa é a OC " + h(c.x.n) + "." : "") + '</p>' + (ns.length > 1 ? '<select id="en-area" aria-label="Aba da planta">' + ns.map(function(n, j){ return '<option value="' + j + '"' + (j === i ? " selected" : "") + '>' + h(n) + '</option>'; }).join("") + '</select>' : "") + '</div>'
           + '<div class="en-onde-m"><div class="en-mapa" data-escolher="1" data-area-i="' + i + '" data-id="' + h(c.id) + '"></div></div>'
+        : aba === 3 ? '<p class="en-sub">Se outra ocorrência mostra o local onde esta peça foi feita, junte as duas. Vira um serviço só.</p><div class="en-ocs">' + (juntaveis(c.id).map(function(y){
+            return '<button type="button" data-par-oc="' + h(y.id) + '">' + (y.fotos.length ? '<img alt="" data-fo="' + h(y.id) + '">' : '<i>sem foto</i>') + '<span><b>OC ' + h(y.x.n) + '</b> <small>' + h(y.x.dia ? dia(y.x.dia) : "") + '</small><br>' + h(y.x.txt || "(sem texto)") + '</span></button>'; }).join("") || '<p class="en-sub">Não há outra ocorrência para juntar.</p>') + '</div>'
         : aba === 1 ? '<input type="search" id="en-peca-busca" class="en-campo" placeholder="Código, tipo ou estrutura (ex.: 3D3E7)" aria-label="Procurar peça">'
         : '<p class="en-sub">Descreva um local que o ADM possa identificar.</p><textarea id="en-local-txt" rows="3" maxlength="120" aria-label="Descrição do local" placeholder="Ex.: rua 12, módulo 3, nível 2">' + h(r.localTxt || "") + '</textarea><button type="button" class="en-bt" id="en-local-ok">Usar este local</button>')
       + '<div id="en-cand" class="en-cand" role="status"></div></div>';
     $e("entrega").appendChild(m); cand = $e("en-cand");
-    function usar(peca, txt){ fecharLocal(); escolher(peca, txt); }
+    function usar(peca, txt, par){ fecharLocal(); escolher(peca, txt, par); }
     function mostrar(ids, nada, tit){
-      cand.innerHTML = ids.length ? '<h3>' + tit + '</h3>' + ids.map(function(id){ return '<button type="button" class="en-bt sec" data-peca="' + h(id) + '">' + h(rotPeca(id).replace(/ · aba .*$/, "")) + '</button>'; }).join("") : nada ? '<p class="en-sub">' + h(nada) + '</p>' : "";
-      cand.querySelectorAll("[data-peca]").forEach(function(y){ y.onclick = function(){ usar(y.getAttribute("data-peca")); }; });
+      cand.innerHTML = ids.length ? '<h3>' + tit + '</h3>' + ids.map(function(id){ return '<button type="button" class="en-bt sec" data-peca="' + h(id) + '">' + h(E.vis.oc && E.vis.oc[id] ? "Juntar com a " + rotOc(id) : rotPeca(id).replace(/ · aba .*$/, "")) + '</button>'; }).join("") : nada ? '<p class="en-sub">' + h(nada) + '</p>' : "";
+      cand.querySelectorAll("[data-peca]").forEach(function(y){ y.onclick = function(){ var v = y.getAttribute("data-peca"); if(E.vis.oc && E.vis.oc[v]) usar(null, null, v); else usar(v); }; });
       if(ids.length) cand.scrollIntoView({ block: "nearest" });
     }
     $e("en-m-cancelar").onclick = fecharLocal;
@@ -423,6 +485,9 @@
     m.querySelectorAll("[data-aba]").forEach(function(x){ x.onclick = function(){ abrirLocal(c, +x.getAttribute("data-aba"), escolher); }; });
     if(aba === 0){ mapaEscolher(m.querySelector("[data-escolher]"), function(ids, nada){ mostrar(ids, nada, ids.length === 1 ? "É esta?" : "Qual destas?"); });
       var a = $e("en-area"); if(a) a.onchange = function(){ E.areaEsc = +a.value; abrirLocal(c, 0, escolher); }; }
+    else if(aba === 3){
+      m.querySelectorAll("[data-par-oc]").forEach(function(y){ y.onclick = function(){ usar(null, null, y.getAttribute("data-par-oc")); }; });
+      m.querySelectorAll("[data-fo]").forEach(function(g){ var f = fotosDe(g.getAttribute("data-fo")).slice(-1)[0]; if(!f || !f.blob) return; g.src = URL.createObjectURL(f.blob); g.onload = function(){ URL.revokeObjectURL(g.src); }; }); }
     else if(aba === 1){ var q = $e("en-peca-busca"); q.focus(); q.oninput = function(){ var w = q.value.trim().toLowerCase().split(/\s+/); if(w.join("").length < 2) return mostrar([]);
         var l = Object.keys(E.pecas).filter(function(id){ var n = rotPeca(id).toLowerCase(); return w.every(function(y){ return n.indexOf(y) >= 0; }); });
         mostrar(l.slice(0, 8), "Nenhuma peça com esse texto.", l.length > 8 ? "8 de " + l.length + ". Escreva mais para achar." : "Peças encontradas"); }; }
@@ -438,11 +503,13 @@
       + (c.fotos.length ? '<div class="en-minis">' + c.fotos.slice(0, 8).map(function(f, j){ var e = typeof Nucleo.etapaDaFotoOc === "function" ? Nucleo.etapaDaFotoOc(f) : null; return mini(f, e || "Foto " + (j + 1)); }).join("") + '</div>' : '<p class="en-sub">Sem foto.</p>')
       + '<button type="button" class="en-link" data-ponto="1">' + (E.ponto ? "Esconder planta" : "Ver ponto na planta") + '</button>'
       + (E.ponto ? cartaoMapa("oc", c.id, '<p class="en-sub">O círculo mostra onde a ocorrência foi marcada.</p>', "oc") : "") + '</div>';
-    if(k.s.finalizada) return t + '<p class="en-dest">' + h(destinoTxt(r)) + '</p>';
+    if(k.s.finalizada) return t + '<p class="en-dest">' + h(c.junto ? "Vai junto com a OC " + c.junto.x.n : destinoTxt(r)) + '</p>' + (c.par ? vinculo(c, false, true) : "");
+    if(c.junto) return t + '<h3 id="en-oque">Vai junto com a OC ' + h(c.junto.x.n) + '</h3>' + vinculo(c.junto, false, true) + '<button type="button" class="en-link" id="en-separar">Separar as duas</button>'
+      + '<div class="en-pe en-linha en-entre"><span class="en-sub">Nada a responder aqui.</span><button type="button" class="en-bt" id="en-avancar">Avançar →</button></div>';
     t += '<h3 id="en-oque">O que aconteceu?</h3><div class="en-oq">' + opcoes(c).map(function(q){ return '<button type="button" data-q="' + q[0] + '" class="' + (r.oq === q[0] ? "on" : "") + '"><b>' + q[1] + '</b><small>' + q[2] + '</small></button>'; }).join("") + '</div>';
     if(r.oq){
       if(ehFeito(r) && r.destino === "entra"){
-        if(r.oq === "feitoem") t += localTxt(r) ? vinculo(c, true) : '<div class="en-vinc"><button type="button" class="en-bt sec" data-local="1">Indicar peça na planta</button></div>';
+        if(r.oq === "feitoem") t += localTxt(r) ? vinculo(c, true, true) : '<div class="en-vinc"><button type="button" class="en-bt sec" data-local="1">Indicar onde foi feito</button></div>';
         t += '<h3>Essa peça é do projeto?</h3><div class="en-oq en-tres">' + [["0", false, "Do projeto", "já estava no escopo, mesmo que tenha mudado de lugar"], ["1", true, "Extra", "fora do projeto, feita a mais"], ["?", "?", "Não sei", "o ADM confere"]].map(function(a){
           return '<button type="button" data-x="' + a[0] + '" class="' + (r.extra === a[1] ? "on" : "") + '"><b>' + a[2] + '</b><small>' + a[3] + '</small></button>'; }).join("") + '</div>';
       }
@@ -493,7 +560,9 @@
   function periodo(k){ var l = k.conc.map(function(id){ return (E.vis.reg[id] || {}).fim; }).filter(Boolean).sort(); return l.length ? { de: dia(l[0]), ate: dia(l[l.length - 1]) } : null; }
   function textoPacote(o, k, g){
     var pr = periodo(k), p = k.s.pend, L = [], ls = function(tit, l){ L.push("", tit + ": " + (l.length || "nenhuma")); l.forEach(function(c){
-      L.push("- OC " + c.x.n + (c.x.dia ? " (" + dia(c.x.dia) + ")" : "") + ": " + String(c.x.txt || "").replace(/\s+/g, " ").trim() + (c.x.pecaRot ? " [" + c.x.pecaRot + "]" : "") + (localTxt(c.r) ? " · FEITO EM: " + localTxt(c.r) : "") + " · " + (E.fotos ? c.fotos.length + " foto(s)" : "fotos não conferidas")); }); };
+var um = function(y){ return "OC " + y.x.n + (y.x.dia ? " (" + dia(y.x.dia) + ")" : "") + ": " + String(y.x.txt || "").replace(/\s+/g, " ").trim() + (y.x.pecaRot ? " [" + y.x.pecaRot + "]" : ""); }, ft = function(y){ return E.fotos ? y.fotos.length + " foto(s)" : "fotos não conferidas"; };
+      L.push(c.par ? "- UM SERVIÇO SÓ, em duas ocorrências. PEÇA NO PROJETO: " + um(c.ori) + " · " + ft(c.ori) + " · FEITO EM: " + um(c.loc) + " · " + ft(c.loc) + (jaConta(c) ? " · a peça já está nas quantidades, não somar de novo" : "")
+        : "- " + um(c) + (localTxt(c.r) ? " · FEITO EM: " + localTxt(c.r) : "") + " · " + ft(c)); }); };
     L.push("Obra: " + nomeObra(o) + " · " + (o.codigo || ""), "Líder: " + (E.env.lider || "não informado"));
     if(pr) L.push("Peças concluídas de " + pr.de + " a " + pr.ate);
     L.push("", "Quantidades (na planta / concluídas):");
@@ -505,9 +574,10 @@
     L.push("Finalizou: " + (k.s.finalizada ? k.s.finalizada.por + " em " + quando(k.s.finalizada.em) : "ainda não"), "Validou: " + (k.s.liberada ? k.s.liberada.por + " em " + quando(k.s.liberada.em) : "ainda não"));
     return L.join("\n");
   }
+  function jaConta(c){ var r = E.vis.reg && E.vis.reg[c.ori.x.peca]; return !!(c.r.extra === false && r && r.st === "concluido"); }
   function pendTxt(k){ var p = k.s.pend; return p.tipo === "sem" ? "Sem pendências" : p.tipo === "ha" ? (String(p.txt || "").trim() || "Há, mas não descritas") : "Não informado"; }
   function separar(k){
-    var l = k.ocs.filter(function(c){ return c.revisada; }), en = l.filter(function(c){ return c.r.destino === "entra"; }), f = function(t){ return en.filter(t); };
+    var l = k.ocs.filter(function(c){ return c.revisada && !c.junto; }), en = l.filter(function(c){ return c.r.destino === "entra"; }), f = function(t){ return en.filter(t); };
     return { extras: f(function(c){ return ehFeito(c.r) && c.r.extra === true; }), duvida: f(function(c){ return ehFeito(c.r) && c.r.extra === "?"; }), feitos: f(function(c){ return ehFeito(c.r) && !c.r.extra; }), canib: f(function(c){ return c.r.oq === "canib"; }),
              avisos: f(function(c){ return c.r.oq === "visto" || c.r.oq === "outro"; }), fora: l.filter(function(c){ return c.r.destino === "fora"; }) };
   }
@@ -516,8 +586,9 @@
     return '<table><tr><th>Peça</th><th>Na planta</th><th>Concluídas</th>' + (tem ? "<th>Faltam</th>" : "") + '</tr>' + Object.keys(k.tipos).sort().map(function(t){ var x = k.tipos[t];
       return "<tr><td>" + h(t) + "</td><td>" + x.projeto + "</td><td>" + x.conc + "</td>" + (tem ? "<td>" + (x.projeto > x.conc ? x.projeto - x.conc : "") + "</td>" : "") + "</tr>"; }).join("") + '</table>';
   }
-  function listaOc(l, comTipo){ return l.length ? l.map(function(c){ return '<div class="en-reg"><div><b>OC ' + h(c.x.n) + '</b> <span class="en-sub">' + h([c.x.dia ? dia(c.x.dia) : "", comTipo ? destinoTxt(c.r) : "", c.x.pecaRot || (c.x.peca ? rotPeca(c.x.peca) : "")].filter(Boolean).join(" · ")) + '</span><br>' + h(c.x.txt || "") + (localTxt(c.r) && c.r.destino === "entra" ? vinculo(c) : "") + '</div>'
-      + btFotos(c.id, c.fotos.length) + '</div>'; }).join("") : '<p class="en-sub">Nenhum registro.</p>'; }
+  function listaOc(l, comTipo){ return l.length ? l.map(function(c){ return '<div class="en-reg"><div><b>' + h(nomeOc(c)) + '</b> <span class="en-sub">' + h([c.x.dia ? dia(c.x.dia) : "", comTipo ? (c.junto ? "Vai junto com a OC " + c.junto.x.n : destinoTxt(c.r)) : "", c.par ? "" : c.x.pecaRot || (c.x.peca ? rotPeca(c.x.peca) : "")].filter(Boolean).join(" · ")) + '</span><br>'
+      + (c.par ? h(c.ori.x.txt || "") + '<br>' + h(c.loc.x.txt || "") : h(c.x.txt || "")) + (localTxt(c.r) && c.r.destino === "entra" && !c.junto ? vinculo(c) + (c.par && jaConta(c) ? '<p class="en-sub">A peça já está nas quantidades. Não soma de novo.</p>' : "") : "") + '</div>'
+      + fotosPar(c) + '</div>'; }).join("") : '<p class="en-sub">Nenhum registro.</p>'; }
   function parte(t, corpo, sub){ return '<section><h3>' + t + '</h3>' + (sub ? '<p class="en-sub">' + sub + '</p>' : "") + corpo + '</section>'; }
   function relatorio(o, k){
     var g = separar(k), pr = periodo(k); E.texto = textoPacote(o, k, g);
@@ -541,7 +612,7 @@
       + '<ul class="en-res">' + etapas(k).slice(0, 2).map(function(e){ return '<li><span>' + e.t + '</span><b>' + h(e.s) + '</b></li>'; }).join("") + '</ul>' + parte("Quantidades", tabelaQtd(k)) + parte("Ocorrências", listaOc(k.ocs, true)) + blocoIndice(k, "Lista das peças") + '</article>';
     return '<article class="en-folha"><div class="en-especial"><h2>Envio especial de finalização da obra</h2><div class="en-linha en-entre"><span>' + h(s.finalizada.por) + " · " + h(quando(s.finalizada.em)) + '</span>' + (s.finalizada.fotos ? '<strong>✓ ' + plural(s.finalizada.fotos, "foto nova recebida", "fotos novas recebidas") + '</strong>' : "") + '</div></div>'
       + (pode ? '<div class="en-tudo">✓ As fotos estão neste aparelho.</div>' : '<div class="en-falta en-linha en-entre"><div><b>Fotos ainda não baixadas</b><br>Chegaram ao SharePoint, mas faltam neste aparelho.</div><button type="button" class="en-bt sec" id="en-buscar">Baixar fotos' + (E.plano && E.plano.bytes ? " (" + mb(E.plano.bytes) + " MB)" : "") + '</button></div>')
-      + (d ? '<section class="en-duv"><div class="en-linha en-entre"><h3>“Não sei” · ' + g.duvida.length + ' para conferir</h3>' + btFotos(d.id, d.fotos.length) + '</div><p>OC ' + h(d.x.n) + " · " + h(d.x.txt || "") + '</p>' + (localTxt(d.r) ? vinculo(d) : "")
+      + (d ? '<section class="en-duv"><div class="en-linha en-entre"><h3>“Não sei” · ' + g.duvida.length + ' para conferir</h3>' + fotosPar(d) + '</div><p>' + h(nomeOc(d)) + " · " + h(d.x.txt || "") + '</p>' + (localTxt(d.r) ? vinculo(d, false, true) : "")
           + '<h3>Essa peça é do projeto?</h3><div class="en-oq">' + [["0", "Do projeto", "mesmo que tenha mudado de lugar"], ["1", "Extra", "fora do projeto"]].map(function(a){ return '<button type="button" data-adm-x="' + a[0] + '" class="' + (E.pick === a[0] ? "on" : "") + '"><b>' + a[1] + '</b><small>' + a[2] + '</small></button>'; }).join("") + '</div>'
           + '<div class="en-linha en-entre"><span class="en-sub">Você resolve aqui, sem devolver ao líder.</span><button type="button" class="en-bt' + (E.pick && pode ? "" : " espera") + '" id="en-adm-salvar" data-id="' + h(d.id) + '">Salvar classificação</button></div></section>' : '<p class="en-ok">✓ Todas as peças classificadas</p>')
       + '<details class="en-grp"' + (d ? "" : " open") + '><summary>Prévia do relatório do Darlan</summary>' + relatorio(o, k) + '</details>'
@@ -586,7 +657,7 @@
     var daOc = function(f){ mudar(function(s){ f(s.oc[E.oc] = s.oc[E.oc] || {}); }); };
     if((b = $e("en-qual-oc"))) b.onchange = function(){ E.oc = $e("en-qual-oc").value; E.ponto = false; repintar(); };
     todos("[data-ponto]", function(x){ x.onclick = function(){ E.ponto = !E.ponto; repintar(); }; });
-    todos("[data-q]", function(x){ x.onclick = function(){ daOc(function(r){ var q = x.getAttribute("data-q"); if(r.oq !== q){ E.areaEsc = null; delete r.extra; delete r.peca; delete r.localTxt; r.oq = q; r.destino = oqDe(r)[3]; } }); if(x.getAttribute("data-q") === "feitoem" && !localTxt(estado(o).oc[E.oc])) local(); }; });
+    todos("[data-q]", function(x){ x.onclick = function(){ daOc(function(r){ var q = x.getAttribute("data-q"); if(r.oq !== q){ E.areaEsc = null; delete r.extra; delete r.peca; delete r.localTxt; delete r.par; r.oq = q; r.destino = oqDe(r)[3]; } }); if(x.getAttribute("data-q") === "feitoem" && !localTxt(estado(o).oc[E.oc])) local(); }; });
     todos("[data-x]", function(x){ x.onclick = function(){ daOc(function(r){ var v = x.getAttribute("data-x"); r.extra = v === "?" ? "?" : v === "1"; }); }; });
     todos("[data-adm-x]", function(x){ x.onclick = function(){ E.pick = x.getAttribute("data-adm-x"); repintar(); }; });
     if((b = $e("en-adm-salvar"))) b.onclick = function(){
@@ -595,7 +666,10 @@
     if((b = $e("en-obras"))) b.onclick = function(){ if(E.ocupado) return; fechar(); $e("b-trocar").onclick(); };
     if((b = $e("en-tentar"))) b.onclick = function(){ finalizarObra(o); };
     if((b = $e("en-incluir"))) b.onchange = function(){ var v = this.checked; daOc(function(r){ r.destino = v ? "entra" : "fora"; }); };
-    var local = function(){ var c = contas(o).ocs.filter(function(y){ return y.id === E.oc; })[0]; abrirLocal(c, c.r.localTxt ? 2 : 0, function(peca, txt){ daOc(function(r){ delete r.peca; delete r.localTxt; if(peca) r.peca = peca; else r.localTxt = txt; }); }); };
+    var local = function(){ var c = contas(o).ocs.filter(function(y){ return y.id === E.oc; })[0]; abrirLocal(c, c.r.localTxt ? 2 : c.r.par ? 3 : 0, function(peca, txt, par){ daOc(function(r){ delete r.peca; delete r.localTxt; delete r.par; if(par) r.par = par; else if(peca) r.peca = peca; else r.localTxt = txt; });
+      /* a peça de origem está no desenho = é do projeto: já vem marcado, e o líder pode mudar */
+      var n = contas(o).ocs.filter(function(y){ return y.id === E.oc; })[0]; if(par && n.r.extra === undefined && E.pecas[n.ori.x.peca]) daOc(function(r){ r.extra = false; }); }); };
+    if((b = $e("en-separar"))) b.onclick = function(){ mudar(function(s){ Object.keys(s.oc).forEach(function(q){ if(s.oc[q].par === E.oc) delete s.oc[q].par; }); }); };
     todos("[data-local]", function(x){ x.onclick = local; });
     if((b = $e("en-avancar"))) b.onclick = function(){
       var l = contas(o).ocs, i = l.map(function(c){ return c.id; }).indexOf(E.oc), c = l[i];
@@ -697,7 +771,7 @@
         if(vez !== LISTA) return; E.finais[o.id] = !!f; if(!f) return;
         var s = estado(o); if(s.desfeita && s.desfeita >= f.finalizada.em) return;
         var orig = [].filter.call(L.querySelectorAll("button.obra"), function(b){ var n = b.querySelector(".obra-nome"); return n && n.textContent === o.nome && !b.hidden; })[0]; if(!orig) return;
-        var lib = s.liberada && s.finalizada && s.finalizada.em === f.finalizada.em, duv = Object.keys(f.respostas.oc || {}).filter(function(k){ var r = f.respostas.oc[k]; return ehFeito(r) && r.destino === "entra" && r.extra === "?"; }).length;
+        var lib = s.liberada && s.finalizada && s.finalizada.em === f.finalizada.em, roc = f.respostas.oc || {}, juntas = Object.keys(roc).map(function(k){ return roc[k].oq === "feitoem" && roc[k].par; }), duv = Object.keys(roc).filter(function(k){ var r = roc[k]; return juntas.indexOf(k) < 0 && ehFeito(r) && r.destino === "entra" && r.extra === "?"; }).length;
         var sec = $e("en-conferir"); if(!sec || !L.contains(sec)){ sec = document.createElement("div"); sec.id = "en-conferir"; sec.innerHTML = "<h2>Finalizadas pelo líder</h2>"; L.insertBefore(sec, L.querySelector("button.obra")); }
         var c = cartaoObra(o.nome, "Finalizada por " + f.finalizada.por + " · " + quando(f.finalizada.em) + (lib ? " · ✓ liberada para o Darlan" : duv ? " · " + duv + " para classificar" : ""), lib ? "Ver entrega" : "Conferir entrega", function(){ E.abrirApos = o.id; orig.click(); }, "en-final" + (lib ? " lib" : ""));
         sec.appendChild(c); orig.hidden = true;

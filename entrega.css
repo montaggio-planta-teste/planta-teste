@@ -107,14 +107,22 @@
 #entrega .en-oq:not(.en-dois):not(.en-tres) button:nth-child(5){grid-column:1/-1}
 .en-vinc{display:flex;align-items:center;gap:14px;background:#e8eef5;border-radius:10px;padding:14px 16px;margin:12px 0}
 .en-vinc>div{min-width:0}.en-vinc span{display:block;color:#435970}.en-vinc strong{font-size:18px;overflow-wrap:anywhere}.en-vinc .en-link{margin-left:auto}
-.en-reg>div{min-width:0;flex:1}.en-reg .en-vinc strong{font-size:16px}
+.en-reg>div{min-width:0;flex:1}
+/* 22/12: peça feita em outro local, com os símbolos da 1.07 */
+.en-par{border:1px solid #c9d6e2;border-radius:12px;overflow:hidden;margin:12px 0}.en-par .en-vinc{margin:0;border-radius:0}.en-par .en-mapa{height:260px}
+.en-sim{flex:none;width:36px;height:42px}.en-sim text{font:700 12px system-ui,sans-serif;text-anchor:middle}
+#entrega .en-par .en-junta{margin:0;padding:10px 16px;border-top:1px solid #c9d6e2}
+.en-fpar{display:flex;gap:10px;flex-wrap:wrap}.en-fpar .en-sub{display:block;font-size:14px}
+.en-ocs{display:grid;gap:8px;max-height:44vh;overflow:auto}
+#entrega .en-ocs button{display:flex;gap:14px;align-items:center;text-align:left;background:#fff;border:1px solid #829ab1;border-radius:10px;padding:8px 12px;color:#0b1a2b;min-height:76px}
+.en-ocs img,.en-ocs i{flex:none;width:84px;height:60px;object-fit:cover;border-radius:7px;background:#e8eef5;display:grid;place-items:center;font:14px system-ui,sans-serif;color:#435970}.en-reg .en-vinc strong{font-size:16px}
 .en-incluir{display:flex;align-items:center;gap:10px;min-height:50px;font-weight:650;cursor:pointer}.en-incluir input{width:22px;height:22px;accent-color:#156f35}
 #en-modal{position:absolute;inset:0;z-index:5;background:#0b1a2ba8;display:grid;place-items:center;padding:12px;font:16px/1.45 system-ui,sans-serif;text-align:left}
 #en-modal>div{background:#fff;border-radius:16px;padding:20px;width:min(860px,100%);max-height:100%;overflow:auto}
 #en-modal h2,#en-modal h3,#en-modal p{margin:0 0 10px}#en-modal h2{font-size:24px;margin:0}#en-modal h3{font-size:18px}#en-modal .en-sub{color:#435970}
 #en-modal .en-mapa{height:clamp(240px,46vh,480px)}
 .en-m-dica{min-height:50px;margin:8px 0}.en-m-dica p{margin:0!important}
-.en-abas{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#e8eef5;padding:5px;border-radius:12px;margin-bottom:10px}
+.en-abas{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#e8eef5;padding:5px;border-radius:12px;margin-bottom:10px}
 #entrega .en-abas button{border:0;background:none;border-radius:9px;color:#0b1a2b}#entrega .en-abas .on{background:#14324f;color:#fff}
 .en-cand h3{grid-column:1/-1;margin:12px 0 0!important}
 #entrega .en-mapa-bt .en-centro{width:auto;font-size:16px;padding:0 14px}
@@ -131,4 +139,4 @@
 .en-etapas>nav i{width:28px;height:28px;font-size:14px}
 .en-etapas>nav small{font-size:14px}
 .en-etapas>article,.en-folha{padding:20px}}
-@media(max-width:640px){.en-onde{grid-template-columns:1fr}.en-etapas>nav{grid-template-columns:1fr 1fr!important}.en-topo label{font-size:0;gap:0}.en-oq,.en-tres{grid-template-columns:1fr}.en-etapas>article,.en-folha{padding:16px}}
+@media(max-width:640px){.en-abas{grid-template-columns:1fr 1fr}.en-vinc{flex-wrap:wrap}.en-onde{grid-template-columns:1fr}.en-etapas>nav{grid-template-columns:1fr 1fr!important}.en-topo label{font-size:0;gap:0}.en-oq,.en-tres{grid-template-columns:1fr}.en-etapas>article,.en-folha{padding:16px}}
