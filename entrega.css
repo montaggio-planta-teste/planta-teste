@@ -155,3 +155,25 @@
 .en-etapas>nav small{font-size:14px}
 .en-etapas>article,.en-folha{padding:20px}}
 @media(max-width:640px){.en-abas{grid-template-columns:1fr 1fr}.en-dois-l{grid-template-columns:1fr}.en-flecha{transform:rotate(90deg);width:44px;justify-self:center}.en-sug{flex-wrap:wrap}.en-onde{grid-template-columns:1fr}.en-etapas>nav{grid-template-columns:1fr 1fr!important}.en-topo label{font-size:0;gap:0}.en-oq,.en-tres{grid-template-columns:1fr}.en-etapas>article,.en-folha{padding:16px}}
+
+/* 23/12: ADM (Gustavo, Ighor e Darlan) com as telas do Retorno 5 do Codex */
+#entrega .en-acoes{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.en-cinco>article{padding:22px}
+.en-etapas>nav svg{flex:none;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.en-selo{display:inline-flex;align-items:center;background:#d9f5e3;color:#116532;border-radius:8px;padding:6px 10px;font-size:15px;font-weight:700}.en-selo.cinza{background:#e8eef5;color:#264967}
+.en-meta{display:flex;flex-wrap:wrap;gap:12px 28px;margin:14px 0}.en-meta>div{flex:1;min-width:150px}.en-meta span{display:block;font-size:14px;color:#435970}.en-meta b{font-size:15px}
+.en-nums{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;background:#d4e1ed;border:1px solid #d4e1ed;border-radius:12px;overflow:hidden;margin:0 0 14px}
+.en-nums>div{background:#f0f5fa;padding:13px 10px}.en-nums strong{display:block;font-size:25px;line-height:1.2}.en-nums span{font-size:14px;color:#294865}
+#entrega .en-cinco th{background:#edf3f9}#entrega .en-cinco th,#entrega .en-cinco td{padding:9px 12px}#entrega .en-cinco th:not(:first-child),#entrega .en-cinco td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.en-duv.en-falta{color:#0b1a2b;padding:16px}.en-dois2 button{background:#fff}
+.en-filtro{display:flex;gap:10px;margin:0 0 12px}.en-filtro input{flex:1;min-width:0;min-height:50px;font:16px system-ui,sans-serif;color:inherit;border:1px solid #829ab1;border-radius:9px;padding:10px 12px;background:#fff}.en-filtro select{flex:0 0 200px}
+.en-fl{display:flex;gap:16px;border-top:1px solid #d0dfeb;padding:14px 0}.en-fl>div:first-child{flex:0 0 180px;min-width:0;overflow-wrap:anywhere}.en-fl span{display:block}.en-fl>div:first-child span{font-size:14px;color:#435970}.en-fl .en-minis{margin:0;gap:8px}
+#entrega .en-cinco .en-minis .en-mini{background:#14324f;color:#fff;border-radius:8px;overflow:hidden;text-align:center;font-weight:650}.en-cinco .en-minis .en-mini img{border-radius:0}.en-cinco .en-minis .en-mini span{padding:4px 2px}
+#entrega #en-mais{width:100%}
+.en-filtros{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 6px}#entrega .en-filtros button{background:#fff;color:#0b1a2b;border:1px solid #94a9bf;border-radius:9px;padding:9px 14px;font-size:15px}#entrega .en-filtros .on{background:#14324f;color:#fff;border-color:#14324f}
+.en-just{padding:14px 0;border-bottom:1px solid #cddce9}.en-just:last-child{border:0}#entrega-corpo .en-just h3{margin-bottom:6px}.en-just h3 span{color:#af164f}#entrega-corpo .en-just p{margin-bottom:6px}
+.en-info{background:#edf4fb;color:#214566;border-radius:10px;padding:13px 16px;margin:0 0 12px}.en-vazia{text-align:center;padding:42px 20px}
+#en-modal textarea{margin-top:10px}
+#en-conferir .en-final{border-color:#46627c}#en-conferir .en-final.nova,#en-conferir .en-final.atualizada{border-color:#4cc277;border-left-width:5px}
+@media(max-width:970px){#entrega .en-cinco>nav{grid-template-columns:repeat(5,minmax(0,1fr))}.en-tit{flex-wrap:wrap}.en-cinco>nav b{font-size:15px}.en-cinco>article{padding:17px}.en-fl{gap:10px}.en-fl>div:first-child{flex-basis:165px}.en-fl .en-mini{width:116px!important}.en-fl .en-mini img{width:116px;height:80px}}
+@media(max-width:640px){#entrega .en-cinco>nav,.en-nums{grid-template-columns:1fr 1fr!important}.en-fl,.en-filtro{flex-wrap:wrap}.en-filtro select{flex:1}.en-fl>div:first-child{flex-basis:100%}}
