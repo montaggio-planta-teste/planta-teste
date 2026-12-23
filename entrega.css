@@ -222,3 +222,10 @@ body:has(#entrega:not([hidden]) #entrega-corpo.en-larga) #aviso{top:auto;bottom:
 @media(max-width:970px){.en-ver{grid-template-columns:1fr;gap:12px}.en-fg img{height:min(46vh,560px)}.en-m-topo .en-bt span{display:none}#entrega .en-m-topo .en-bt{min-width:52px;padding:8px}#en-modal.en-m-ver .en-mapa{height:clamp(220px,26vh,320px)}}
 @media(max-width:640px){.en-cards,.en-tiradas{grid-template-columns:1fr}.en-dois-g{grid-template-columns:1fr}.en-leg{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){#entrega *,#en-modal *{animation:none!important;transition:none!important}}
+
+/* 23/12, versão 14 */
+#entrega .en-ico{display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1}.en-ico svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#entrega .en-etapas>nav button+button{border-top:1px solid #3a536c;border-radius:0}#entrega .en-etapas>nav button.on{border-radius:8px}#entrega .en-etapas>nav button.on,#entrega .en-etapas>nav button.on+button{border-top-color:transparent}
+#entrega-corpo .en-just .en-oc-n{font-size:14px;margin-bottom:6px}.en-n4{grid-template-columns:repeat(4,1fr)}.en-info .en-lista{margin:8px 0 0}.en-falta .en-bt{flex:none}
+@media(max-width:970px){#entrega .en-etapas>nav button+button{border-top:0;border-left:1px solid #3a536c}#entrega .en-etapas>nav button.on,#entrega .en-etapas>nav button.on+button{border-left-color:transparent}}
+@media(max-width:640px){.en-n4{grid-template-columns:1fr 1fr}}
