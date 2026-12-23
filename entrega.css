@@ -177,3 +177,18 @@
 #en-conferir .en-final{border-color:#46627c}#en-conferir .en-final.nova,#en-conferir .en-final.atualizada{border-color:#4cc277;border-left-width:5px}
 @media(max-width:970px){#entrega .en-cinco>nav{grid-template-columns:repeat(5,minmax(0,1fr))}.en-tit{flex-wrap:wrap}.en-cinco>nav b{font-size:15px}.en-cinco>article{padding:17px}.en-fl{gap:10px}.en-fl>div:first-child{flex-basis:165px}.en-fl .en-mini{width:116px!important}.en-fl .en-mini img{width:116px;height:80px}}
 @media(max-width:640px){#entrega .en-cinco>nav,.en-nums{grid-template-columns:1fr 1fr!important}.en-fl,.en-filtro{flex-wrap:wrap}.en-filtro select{flex:1}.en-fl>div:first-child{flex-basis:100%}}
+
+/* 23/12: Retorno 6 do Codex · classificar uma por vez, corrigir no item, pedidos e histórico */
+.en-selo.ambar{background:#fff2d8;color:#754300;font-size:14px}
+.en-painel{background:#f0f5fa;border-radius:12px;padding:14px;margin:12px 0}.en-rosa{color:#af164f}#entrega-corpo .en-painel p{margin-bottom:10px}
+#entrega .en-painel .en-oq{margin-bottom:8px}#entrega .en-painel .en-oq button{border-color:#7695b1}
+.en-evid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}.en-evid .en-minis{margin:0;flex-wrap:nowrap;gap:8px}#entrega .en-evid .en-minis .en-mini{flex:1;width:auto;min-width:0}.en-evid .en-mini img{width:100%;height:122px}.en-evid .en-mapa{height:150px}
+#entrega .en-cod{background:none;border:0;padding:0 4px 0 0;color:#214f7b;text-align:left;min-width:48px;font-weight:700;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px}#entrega .en-just h3 .en-cod{font-size:17px}
+.en-velho{border-left:4px solid #a65a00}.en-falta .en-link{white-space:nowrap}.en-info .en-link{white-space:nowrap}.en-info.en-entre,.en-falta.en-entre{flex-wrap:nowrap}
+.en-trilha{display:flex;gap:8px;padding:14px 0 20px}.en-trilha>div{flex:1}.en-trilha>div+div{border-left:1px solid #c6d7e6;padding-left:20px}.en-trilha i{display:grid;place-items:center;width:35px;height:35px;background:#e8eef5;border-radius:50%;font-style:normal;font-weight:750;margin-bottom:10px}.en-trilha>div:first-child i{background:#14324f;color:#fff}.en-trilha b,.en-trilha span{display:block}.en-trilha span{font-size:15px;color:#435970}
+.en-ev{padding:12px 0;border-bottom:1px solid #cedbea;overflow-wrap:anywhere}.en-ev:last-child{border:0}#en-modal .en-ev p{margin:5px 0}#en-modal .en-selo{font-size:14px}
+.en-orig-l{border-left:3px solid #9cb6cc;padding-left:12px;margin:10px 0;overflow-wrap:anywhere}#en-modal .en-orig-l p{margin:2px 0 0}
+#en-modal label{font-weight:650;font-size:15px}#en-modal label textarea{margin-top:6px}#en-modal select{width:100%;margin-bottom:10px}#en-modal .en-grp{margin:10px 0}#en-modal .en-just p{margin-bottom:6px}
+#entrega .en-fg{display:block;width:100%;padding:0;border:0;border-radius:12px;overflow:hidden;background:#14324f;margin:10px 0}.en-fg img{display:block;width:100%;max-height:42vh;object-fit:contain}#en-modal:has(#en-corrigir[open]) .en-fg img{max-height:18vh}
+#en-conferir .en-final.velho{border-color:#e0a13a;border-left-width:5px}
+@media(max-width:640px){.en-evid{grid-template-columns:1fr}.en-trilha{display:block}.en-trilha>div+div{border:0;padding:12px 0 0}.en-info.en-entre,.en-falta.en-entre{flex-wrap:wrap}}
