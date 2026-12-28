@@ -1,10 +1,10 @@
-/* ENTREGA 0.4 · PROTÓTIPO SÓ NO SITE DE TESTE (Claude, 21/12/2026, pedido do Gustavo).
+/* ENTREGA 0.4 · PROTÓTIPO SÓ NO SITE DE TESTE (Claude, 21/12/2026).
    Desenho: PLANO_0.4_E_1.07.md §8 + protótipo do Codex (design_0.4) + retorno 1.
    Lê do SharePoint o último envio confirmado da obra aberta e as fotos dos envios (as mesmas da "Sincronizar fotos").
    As escolhas da revisão ficam no aparelho (localStorage "online:entrega-teste2:<obra>") até FINALIZAR. Desde 22/12 o
    Finalizar faz o ENVIAR da planta (se falta algo) e grava na Envios da obra o "envio especial de finalização"
    (ENTREGA-FINALIZADA_*.json, formato "entrega-final"), que o ADM lê em outro aparelho.
-   23/12 (Gustavo): só dois papéis, LÍDER e ADM (Gustavo, Ighor e Darlan). O ADM vê a entrega quando o líder finaliza; não há mais
+   23/12: só dois papéis, LÍDER e ADM. O ADM vê a entrega quando o líder finaliza; não há mais
    "liberar". O que o ADM decide (classificar "Não sei", relatório feito) vai para ENTREGA-ADM_*.json (formato "entrega-adm"). Telas: Retornos 5 e 6.
    23/12, Retorno 6: o ADM corrige dentro do item (relatório, projeto/extra, legenda); o resto vira pedido, e só quem corrige por código encerra.
    23/12, Retorno 7: foto junto do local, fotos em grupo, tirar e devolver foto na hora. A correção por código chega em ENTREGA-CORRECAO_*.json
@@ -27,13 +27,13 @@
 
   /* var PECAS = {...}; da planta (JSON); lê com contagem de chaves respeitando strings */
   function jsonDaPlanta(html, nome){
-    var m = new RegExp("var " + nome + "\\s*=\\s*\\{").exec(html); if(!m) return null;
+    var m = new RegExp("var " + nome + "\\s*=\\s*[\\[{]").exec(html); if(!m) return null;
     var i = m.index + m[0].length - 1, n = 0, str = false, q = "", j;
     for(j = i; j < html.length; j++){
       var c = html[j];
       if(str){ if(c === "\\"){ j++; continue; } if(c === q) str = false; continue; }
       if(c === '"' || c === "'"){ str = true; q = c; continue; }
-      if(c === "{") n++; else if(c === "}"){ n--; if(!n) break; }
+      if(c === "{" || c === "[") n++; else if(c === "}" || c === "]"){ n--; if(!n) break; }
     }
     try{ return JSON.parse(html.slice(i, j + 1)); }catch(e){ return null; }
   }
@@ -62,7 +62,7 @@
     if(!abrirFicha(tipo, id)){ aviso("Não consegui abrir na planta. Procure pelo código.", "erro"); avisoSome(5000); }
   }
 
-  /* ---------- o que está NESTE aparelho (22/12, Gustavo: "tirei a foto e não atualizou") ----------
+  /* ---------- o que está NESTE aparelho (22/12: "tirei a foto e não atualizou") ----------
      Só para quem marca a obra. A planta aberta é a verdade do que o líder vê; o envio é o que o ADM vê. */
   function esperar(teste, ms){ var t0 = Date.now(); return new Promise(function(ok){ (function v(){ var r = false; try{ r = teste(); }catch(e){}
     Promise.resolve(r).then(function(x){ if(x) return ok(x); if(Date.now() - t0 > ms) return ok(null); setTimeout(v, 200); }, function(){ ok(null); }); })(); }); }
@@ -158,7 +158,7 @@
     enviarPlanta(o).catch(function(e){ aviso("<b>O envio não terminou.</b> " + h(e.message || e) + ". As fotos continuam neste aparelho.", "erro", [{ txt: "OK", fn: function(){ aviso(null); } }]); })
       .then(function(){ ocupar(false); if(E.obra === o && OBRA === o) return lerAparelho(o).then(repintar); });
   }
-  /* envio especial de finalização da obra (Gustavo, 22/12): o líder toca UMA vez em Finalizar. Primeiro o que falta da
+  /* envio especial de finalização da obra (22/12): o líder toca UMA vez em Finalizar. Primeiro o que falta da
      planta; só com isso confirmado vai a finalização. Falhou no meio = não finaliza e dá para tocar de novo. */
   var FINAL = /^ENTREGA-FINALIZADA_.*\.json$/i, ADMREC = /^ENTREGA-ADM_.*\.json$/i, CORREC = /^ENTREGA-CORRECAO_.*\.json$/i;
   function nomeArq(tipo, o, ext){ var d = new Date(), p2 = function(n){ return ("0" + n).slice(-2); }, slug = function(x){ return String(x || "").normalize("NFD").replace(/[^A-Za-z0-9-]+/g, "").slice(0, 40); };
@@ -249,10 +249,70 @@
   }
   function buscarFinal(o){ return buscarFechamento(o).then(function(x){ return x.final; }); }
   var copia = function(x){ return JSON.parse(JSON.stringify(x)); };
-  function respCh(r){ r = r || {}; return JSON.stringify(["oq", "destino", "extra", "peca", "localTxt", "par", "juntoCom", "pecaFeita"].map(function(c){ return r[c] === undefined ? null : r[c]; })); }
+  function respCh(r){ r = r || {}; return JSON.stringify(["oq", "destino", "extra", "peca", "localTxt", "par", "juntoCom", "pecaFeita", "mot", "motTxt", "qt", "qx", "s2", "vg"].map(function(c){ return r[c] === undefined ? null : r[c]; })); }
+  /* ---------- 28/12, Retorno 8 do Codex: por que não foi feito, quantidade, outro serviço, obrigatórias iguais ----------
+     mot = motivos (pode ter mais de um) · qt/qx = quantidade feita e o que é o excedente · s2 = outro serviço na mesma ocorrência · vg = o que "feito" quer dizer.
+     Entrega já finalizada em versão anterior não tem nada disto e continua igual. */
+  var MOT = [["feito", "Já estava feito", "já estava feita antes da equipe"], ["material", "Faltou material", "faltou material"], ["bloq", "Área bloqueada", "área bloqueada"],
+             ["semlugar", "Não existe mais", "a peça não existe mais neste local"], ["cliente", "Cliente pediu para não fazer", "o cliente pediu para não fazer"], ["outro", "Outro motivo", ""]];
+  var PECAS2 = ["Coluna", "Diagonal", "Sapata", "Longarina", "Travessa", "Outra"], ACOES = ["Troca", "Ajuste", "Instalação"];
+  function motOk(m){ return !!m && (m.mot || []).length > 0 && (m.mot.indexOf("outro") < 0 || !!limpo(m.motTxt)); }
+  function jaFeita(m){ return !!m && (m.mot || []).indexOf("feito") >= 0; }
+  function motivoTxt(m){ return MOT.filter(function(q){ return m && (m.mot || []).indexOf(q[0]) >= 0; }).map(function(q){ return q[0] === "outro" ? limpo(m.motTxt) || "outro motivo" : q[2]; }).join(" e "); }
+  function alternaMot(m, v){ var l = m.mot || [], tem = l.indexOf(v) >= 0; l = tem ? l.filter(function(q){ return q !== v; }) : v === "feito" ? ["feito"] : l.filter(function(q){ return q !== "feito"; }).concat(v);
+    m.mot = MOT.map(function(q){ return q[0]; }).filter(function(q){ return l.indexOf(q) >= 0; }); if(l.indexOf("outro") < 0) delete m.motTxt; }
+  function limpa8(r){ ["mot", "motTxt", "qt", "qx", "s2", "vg", "lote"].forEach(function(c){ delete r[c]; }); }
+  function nomeP(t){ return !t || !t.p ? "" : t.p === "Outra" ? limpo(t.pt) : t.p; }
+  function baseQ(x, r){ return r.extra === false ? (E.pecas[x.peca] || {}).q || 1 : 1; }
+  function clsTxt(v){ return v === true ? "extra, fora do projeto" : v === false ? "do projeto" : "projeto ou extra: a conferir"; }
+  /* "feito", sem peça ligada: não dá para saber o serviço. Só o texto genérico pergunta. */
+  function vago(x){ if(x.peca || x.pecaRot || x.obrig) return false; var g = " feito feita feitos feitas ok pronto pronta trocado trocada troquei trocamos trocou fiz fizemos foi ja tudo arrumado arrumada consertado consertada ajustado ajustada servico concluido concluida aqui certo e a o ";
+    return String(x.txt || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).every(function(p){ return !p || g.indexOf(" " + p + " ") >= 0; }); }
+  /* o que ainda falta responder nesta ocorrência ("" = nada) */
+  function falta8(x, r){
+    if(r.destino !== "entra") return "";
+    if(r.oq === "nao") return motOk(r) ? "" : (r.mot || []).length ? "Escreva qual foi o motivo." : "Diga por que não foi feito.";
+    if(r.oq !== "feito") return "";
+    if(vago(x) && !(r.vg && r.vg.a && nomeP(r.vg))) return "Diga o que foi feito e em qual peça.";
+    if(r.extra === false && r.qt > baseQ(x, r) && r.qx === undefined) return "Diga se a peça a mais é do projeto ou extra.";
+    var t = r.s2; if(!t) return ""; if(!nomeP(t)) return "Diga qual foi a outra peça.";
+    return t.nao ? (motOk(t) ? "" : "Diga por que a outra peça não foi feita.") : t.x === undefined ? "Diga se a outra peça é do projeto ou extra." : "";
+  }
+  /* n = fotos da ocorrência. Uma foto pode valer para os dois serviços, se o líder disser que ela mostra as duas peças */
+  function s2SemFoto(r, n){ var t = r.oq === "feito" && r.destino === "entra" && r.s2; return !!t && !t.nao && (t.x === true || t.x === "?") && !(t.usa && n) && !(typeof t.nf === "number" && n > t.nf); }
+  /* serviços a mais dentro da mesma ocorrência: o excedente da quantidade e a outra peça */
+  function mais(c){ var r = c.r, l = [], x = c.x; if(r.oq !== "feito" || r.destino !== "entra") return l;
+    if(r.extra === false && r.qt > baseQ(x, r)) l.push({ c: c, cls: r.qx, n: r.qt - baseQ(x, r), t: (r.qt - baseQ(x, r)) + " " + ((pecaOc(c).tipo || nomeP(r.vg) || "peça") + " a mais no mesmo ponto") });
+    if(r.s2 && !r.s2.nao && nomeP(r.s2)) l.push({ c: c, cls: r.s2.x, n: 1, t: nomeP(r.s2) + ", outro serviço da mesma ocorrência" }); return l; }
+  function qtdC(c){ return c.r.oq === "feito" && c.r.extra !== false && c.r.qt > 1 ? c.r.qt : 1; }
+  function complL(r, x){ var l = [], b = r.extra === false ? (x ? baseQ(x, r) : 1) : 0; if(!ehFeito(r)) return l;
+    if(r.vg && r.vg.a && nomeP(r.vg)) l.push(["Serviço", r.vg.a + " de " + nomeP(r.vg).toLowerCase()]);
+    if(r.qt > 1 && (r.extra !== false || r.qt > b)) l.push(["Quantidade feita", r.qt + (r.extra === false && r.qx !== undefined ? " (" + b + " do projeto e " + (r.qt - b) + " " + (r.qx === false ? "a mais, também do projeto, sem somar na planta" : clsTxt(r.qx)) + ")" : "")]);
+    if(r.s2 && nomeP(r.s2)) l.push(["Outro serviço", nomeP(r.s2) + " · " + (r.s2.nao ? "não foi feito: " + motivoTxt(r.s2) : clsTxt(r.s2.x) + (r.s2.x === false ? ", sem somar na planta" : ""))]); return l; }
+  function complTxt(r, x){ return complL(r, x).map(function(q){ return q[0].toLowerCase() + ": " + q[1]; }).join(" · "); }
+  /* obrigatórias iguais (mesma área, serviço e especificação na lista OBRIG da planta). O total previsto só vem dessa lista. */
+  function montarLotes(ocs, s){
+    var g = {}, r = []; (E.obrig || []).forEach(function(o){ if(!o || !o.id) return; var nome = String(o.pos || o.area || "Obrigatória").replace(/\s*\d+\s*(de|\/)\s*\d+\s*$/i, "").trim(), ch = [o.area, o.risco, o.prob, o.nivel, nome].join("|"), L = g[ch]; if(!L) r.push(L = g[ch] = { k: o.id, nome: nome, esp: o.prob || "", area: o.area || "", ids: [], cs: [], semFoto: 0, comFoto: 0 }); if(L.ids.indexOf(o.id) < 0) L.ids.push(o.id); });
+    var fin = !!s.finalizada; r = r.filter(function(L){
+      var tem = {}; L.m = (s.lote || {})[L.k] || null; L.extra = /extra/i.test(L.nome + " " + L.area);
+      ocs.forEach(function(c){ var id = c.x.obrig; if(!id || L.ids.indexOf(id) < 0) return; var rep = tem[id]; tem[id] = 1; if(c.fotos.length) L.comFoto++; else L.semFoto++;
+        if(L.ids.length < 3 || rep || (fin ? !c.r.lote : c.r.solta || (c.r.oq && !c.r.lote) || NEGA.test(c.x.txt || "") || (E.fotos && !c.fotos.length))) return; c.lote = L; L.cs.push(c); });
+      L.reg = Object.keys(tem).length; L.faltam = L.ids.length - L.reg; L.resp = L.cs.length > 0 && L.cs.every(function(c){ return c.r.lote; }); L.ok = (!L.cs.length || L.resp) && (!L.faltam || motOk(L.m));
+      return fin ? L.cs.length || L.m : L.cs.length || L.faltam; });
+    return r;
+  }
+  /* pendências que saem das respostas: o que não tem peça ligada na planta */
+  function pendAuto(k){ var l = []; if(!k.lotes) return l;
+    k.lotes.forEach(function(L){ if(L.faltam && motOk(L.m)) l.push({ t: L.faltam + " de " + L.ids.length + " · " + [L.nome, L.esp].filter(Boolean).join(", "), m: motivoTxt(L.m) }); });
+    k.soltas.forEach(function(c){ if(!jaFeita(c.r)) l.push({ t: "OC " + c.x.n + " · " + (limpo(c.x.txt) || "sem texto"), m: motivoTxt(c.r) }); });
+    k.ocs.forEach(function(c){ var t = c.r.s2; if(c.r.oq === "feito" && c.r.destino === "entra" && t && t.nao && motOk(t)) l.push({ t: nomeP(t) + " · OC " + c.x.n, m: motivoTxt(t) }); }); return l; }
+  function pendLinhas(k){ var l = pendAuto(k).map(function(q){ return q.t + ": " + q.m; }), n = (k.naoRel || []).filter(function(q){ return q.mot; }).map(function(q){ return q.id; });
+    if(n.length) l.unshift(qtdIds(n) + " do projeto não " + (somaIds(n) === 1 ? "feita" : "feitas") + ", com o motivo em cada linha"); return l; }
+  function motivoPeca(q){ return q.mot || ""; }
   function respTxt(r){ var q = r && oqDe(r); if(r && r.juntoCom) return "Junto com outra ocorrência"; if(!q) return "Não revisada";
-    return q[1] + " · " + (r.destino === "fora" ? "fora do relatório" : "no relatório" + (ehFeito(r) ? " · " + (r.extra === true ? "peça extra" : r.extra === false ? "peça do projeto" : "falta classificar") : " como aviso")) + (negada(r) ? " · peça não feita" : ""); }
-  function negada(r){ return !!r && (r.oq === "visto" || r.oq === "outro") && !!r.pecaFeita && r.pecaFeita.ok === false; }
+    if(r.oq === "nao") return q[1] + " · " + (motivoTxt(r) || "sem motivo") + (r.destino === "fora" ? " · ocorrência fora do relatório" : "");
+    return q[1] + " · " + (r.destino === "fora" ? "fora do relatório" : "no relatório" + (ehFeito(r) ? " · " + (r.extra === true ? "peça extra" : r.extra === false ? "peça do projeto" : "falta classificar") : " como aviso")) + (complTxt(r) ? " · " + complTxt(r) : "") + (negada(r) ? " · peça não feita" : ""); }
+  function negada(r){ return !!r && (r.oq === "visto" || r.oq === "outro" || r.oq === "nao") && !!r.pecaFeita && r.pecaFeita.ok === false; }
   /* o líder finalizou de novo: o ajuste do ADM continua se o líder não mexeu naquele item; se mexeu, vale o dado novo e fica no histórico.
      Conta pura, igual em todos os aparelhos: nada precisa ser gravado para os ADMs verem a mesma coisa. */
   function juntar(f, A){
@@ -358,13 +418,14 @@
     if(!a) return []; var l = [], A = a.respostas || {}, F = f.respostas || {}, oa = A.oc || {}, ob = F.oc || {}, anota = function(i, x, y){ if(x !== y) l.push({ item: i, de: x, para: y }); };
     Object.keys(Object.assign({}, oa, ob)).forEach(function(id){ var x = (E.vis.oc || {})[id]; if(respCh(oa[id]) !== respCh(ob[id])) anota(x && x.n ? "OC " + x.n : "Ocorrência apagada", respTxt(oa[id]), respTxt(ob[id])); });
     anota("Pontos concluídos", String(a.pontosConcluidos), String(f.pontosConcluidos)); anota("Peças concluídas", String(a.pecasConcluidas), String(f.pecasConcluidas)); anota("Pontos com DEPOIS", String(a.comDepois), String(f.comDepois)); anota("Sem foto do DEPOIS, dito pelo líder", String(Object.keys(A.semFoto || {}).length), String(Object.keys(F.semFoto || {}).length));
+    (function(){ var mm = function(R){ return [["pdt", ""], ["lote", "Obrigatórias "]].map(function(q){ return Object.keys(R[q[0]] || {}).filter(function(g){ return motOk(R[q[0]][g]); }).map(function(g){ return q[1] + g.replace(/^peca-/, "") + ": " + motivoTxt(R[q[0]][g]); }).join("; "); }).filter(Boolean).join("; ") || "Sem motivo informado"; }; anota("Motivo das peças não feitas", mm(A), mm(F)); })();
     anota("Pendências", pendTxt({ s: { pend: A.pend || {} } }), pendTxt({ s: { pend: F.pend || {} } })); anota("Comentários especiais", String(A.coment || "").trim() || "Não informado", String(F.coment || "").trim() || "Não informado");
     return l;
   }
 
   /* ---------- pedaço da planta ao lado do item (22/12) ----------
      Desenho da própria planta (estilo + SVG da aba), sem os programas dela, num quadro separado. Só mostra. */
-  /* símbolos da 1.07 (22/12, Gustavo): ANEL vazado = peça no desenho; PINO = local real; seta entre os dois. Tamanho fixo na tela. */
+  /* símbolos da 1.07 (22/12): ANEL vazado = peça no desenho; PINO = local real; seta entre os dois. Tamanho fixo na tela. */
   function ponto(d, s, tipo, p, n, cor){
     var g = d.createElementNS("http://www.w3.org/2000/svg", "g"); g.setAttribute("style", "pointer-events:none"); g._p = p; g.setAttribute("class", "en-" + tipo);
     var tx = function(y, c){ return '<text y="' + y + '" style="font:700 ' + (String(n).length > 2 ? 9 : 12) + 'px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central;fill:' + c + ';stroke:none">' + h(n) + '</text>'; };
@@ -536,7 +597,7 @@
     return todasFotos().filter(function(f){ return (!alvo || f.alvo === alvo) && (f.peca === id || pecasF(f).indexOf(id) >= 0); });
   }
 
-  /* toque na contagem abre a galeria do app (22/12): lider, ADM e Darlan conferem a evidencia sem sair da Entrega */
+  /* toque na contagem abre a galeria do app (22/12): lider, e ADM conferem a evidencia sem sair da Entrega */
   function btFotos(id, n){ return n ? '<button type="button" class="en-foto" data-foto="' + h(id) + '">Ver ' + n + (n === 1 ? " foto" : " fotos") + '</button>' : '<span class="en-sub">' + (E.fotos ? "sem foto" : "fotos não buscadas") + '</span>'; }
   function avisoFotos(){ return E.fotos ? "" : '<div class="en-envio"><h3>Fotos ainda não baixadas neste aparelho</h3><p>Baixe para conferir as fotos das peças e das ocorrências.</p><button type="button" class="en-bt" id="en-buscar">Buscar fotos dos envios</button></div>'; }
 
@@ -553,7 +614,7 @@
   function travado(o, k){
     k = k || contas(o); var g = separar(k), c;
     if(E.semEspaco) return "Este aparelho está sem espaço. Use outro aparelho."; if(E.falhou) return "Não consegui ler tudo do SharePoint. Toque em Atualizar.";
-    if(g.duvida.length) return "Antes, diga se a peça é do projeto ou extra."; if(pedidos(k.s).length) return "Há item em correção. Espere a correção terminar.";
+    if(g.duvida.length + g.duv2.length) return "Antes, diga se a peça é do projeto ou extra."; if(pedidos(k.s).length) return "Há item em correção. Espere a correção terminar.";
     if(E.corRuim.length) return "Uma correção não pôde ser aplicada. Peça a correção de novo."; if(E.corA.some(function(m){ return m.tipo === "fotoNova" && !NOVAS[m.nome]; })) return "Não consegui ler a foto da correção. Toque em Atualizar.";
     if((c = g.sem[0])) return "A OC " + c.x.n + " ficou sem resposta. Responda em Fora do relatório.";
     if(E.fotos && fotosOk() && (c = k.ocs.filter(function(y){ return y.precisaFoto; })[0])) return nomeOc(c) + " é peça extra e está sem foto."; return "";
@@ -564,7 +625,7 @@
   function contas(o){
     E.lf = null; var s = estado(o); aplicarCor(s); E.tir = s.finalizada ? admDe(s).tir : {};
     var env = E.vis, reg = env.reg || {}, P = E.pecas || {}; E.troc = {}; trocadas(o).forEach(function(n){ E.troc[n] = 1; }); E.lf = todasFotos();
-    /* 23/12 (Gustavo): peça marcada na planta que o líder disse, na ocorrência, que NÃO foi feita: sai das concluídas e aparece à parte.
+    /* 23/12: peça marcada na planta que o líder disse, na ocorrência, que NÃO foi feita: sai das concluídas e aparece à parte.
        E peça feita da qual o líder não tem a foto do DEPOIS: não segura mais o Finalizar, mas fica dita. */
     var marc = env.reg || {}, idCor = function(id){ return E.corA.reduce(function(x, m){ return m.tipo === "peca" && m.de === x ? m.para : x; }, id); }, nao = {}, sf = {}, feitaEm = {}, conf = {}, pares = {}, vivas = listaOcs(env), noEnv = {};
     vivas.forEach(function(p){ noEnv[p[0]] = p[1]; }); vivas.forEach(function(p){ var r = s.oc[p[0]] || {}; if(r.oq === "feitoem" && noEnv[r.par]) pares[r.par] = 1; });
@@ -586,9 +647,9 @@
       if(r.oq === "feitoem") resp = resp && !!localTxt(r);
       /* a ocorrência parece negar uma peça marcada como concluída: o líder precisa dizer se ela foi feita (entrega já finalizada não volta a perguntar) */
       var perg = !!x.peca && !!marc[x.peca] && marc[x.peca].st === "concluido" && (r.oq === "visto" || (r.oq === "outro" && NEGA.test(x.txt || "")));
-      return { id: id, x: x, r: r, fotos: fotos, perg: perg, revisada: !!r.oq && (r.destino === "fora" || (entra && (!feito || resp))) && (!perg || (!!r.pecaFeita && !conf[id]) || !!s.finalizada), conf: conf[id], nega: Object.keys(nao).some(function(q){ return nao[q].indexOf(id) >= 0; }), feita: !!x.peca && conc.indexOf(idCor(x.peca)) >= 0, precisaFoto: entra && feito && (r.extra === true || r.extra === "?") && !fotos.length };
+      return { id: id, x: x, r: r, fotos: fotos, perg: perg, revisada: !!r.oq && (r.destino === "fora" || (entra && (!feito || resp))) && (!perg || (!!r.pecaFeita && !conf[id]) || !!s.finalizada) && (!!s.finalizada || (!falta8(x, r) && !(r.oq === "nao" && conf[id]))), conf: conf[id], nega: Object.keys(nao).some(function(q){ return nao[q].indexOf(id) >= 0; }), feita: !!x.peca && conc.indexOf(idCor(x.peca)) >= 0, precisaFoto: entra && feito && (((r.extra === true || r.extra === "?" || r.qx === true || r.qx === "?") && !fotos.length) || s2SemFoto(r, fotos.length)) };
     });
-    /* 22/12 (Gustavo): duas ocorrências que contam o MESMO serviço. A resposta mora numa só (r.par);
+    /* 22/12: duas ocorrências que contam o MESMO serviço. A resposta mora numa só (r.par);
        a outra vai junto e não aparece de novo. ori = peça do desenho; loc = local real (a que tem peça ligada é a origem). */
     ocs.forEach(function(c){ var p = c.r.oq === "feitoem" && c.r.par && !c.junto ? ocs.filter(function(y){ return y.id === c.r.par && y !== c && !y.par; })[0] : null; c.ori = c.ori || c; if(!p) return;
       c.par = p; p.junto = c; if(!c.x.peca && p.x.peca){ c.ori = p; c.loc = c; } else c.loc = p; p.ori = c.ori; p.loc = c.loc;
@@ -599,6 +660,17 @@
       ocs.forEach(function(c){ if(c.junto || c.r.destino !== "entra" || !ehFeito(c.r) || c.r.extra !== false || !c.revisada) return; var q = c.ori.x.peca; if(q && (comFim(c) || comFim(c.par))) naOc[idCor(q)] = 1; });
       semFim = semFim.filter(function(k){ return !naOc[k]; }); semDepois = semDepois.filter(function(k){ return !naOc[k]; });
     }
+    /* 28/12: por que cada peça do projeto não foi feita. Quem responde é a ocorrência ligada; sem ocorrência, o motivo é por tipo de peça. */
+    var concM = {}, mots = {}, soltas = [], tg = {}, grupos = [], relN = [], lotes = montarLotes(ocs, s); conc.forEach(function(id){ concM[id] = 1; });
+    ocs.forEach(function(c){ if(c.r.oq !== "nao" || c.r.destino !== "entra" || c.junto || !motOk(c.r)) return; var q = c.x.peca && idCor(c.x.peca); if(!q || !P[q]) return soltas.push(c); if(!concM[q] && !feitaEm[q]) (mots[q] = mots[q] || []).push(c); });
+    var unir = function(l){ var m = { mot: [] }, tx = []; l.forEach(function(c){ if(c.r.oq !== "nao" || c.r.destino !== "entra") return; (c.r.mot || []).forEach(function(v){ if(m.mot.indexOf(v) < 0) m.mot.push(v); }); if(limpo(c.r.motTxt)) tx.push(limpo(c.r.motTxt)); }); m.motTxt = tx.join("; "); if(m.mot.length > 1) m.mot = m.mot.filter(function(v){ return v !== "feito"; }); return m; };
+    Object.keys(nao).forEach(function(id){ var l = ocs.filter(function(c){ return nao[id].indexOf(c.id) >= 0; }), m = unir(l); relN.push({ id: id, ocs: l, mot: motivoTxt(m), ja: jaFeita(m), marc: true }); });
+    Object.keys(P).forEach(function(id){ if(concM[id] || nao[id] || feitaEm[id]) return; var m, g;
+      if(mots[id]){ m = unir(mots[id]); relN.push({ id: id, ocs: mots[id], mot: motivoTxt(m), ja: jaFeita(m) }); return; }
+      g = (s.pdtS || {})[id] ? id : P[id].i || "Peça"; if(!tg[g]) grupos.push(tg[g] = { k: g, tit: g === id ? rotPeca(id) : g, ids: [], m: (s.pdt || {})[g] || null }); tg[g].ids.push(id); });
+    grupos.sort(function(a, b){ return a.tit < b.tit ? -1 : 1; }).forEach(function(g){ g.ok = motOk(g.m); if(g.ok) g.ids.forEach(function(id){ relN.push({ id: id, ocs: [], mot: motivoTxt(g.m), ja: jaFeita(g.m) }); }); });
+    relN.forEach(function(q){ if(q.ja && P[q.id]){ var t = tipos[P[q.id].i || "?"]; t.ja = (t.ja || 0) + (P[q.id].q || 1); } });
+    var semMot = grupos.filter(function(g){ return !g.ok; }).reduce(function(l, g){ return l.concat(g.ids); }, []);
     /* bloqueios = só os do PLANO §8.3 (retorno 1 do Codex: pendência vazia NÃO bloqueia; fica "Não informado" à vista).
        Cada bloqueio leva ao primeiro item a corrigir (alvo = id do bloco na tela). */
     var bloq = [], alvo = [];
@@ -607,7 +679,10 @@
     var nRev = ocs.filter(function(c){ return c.revisada; }).length, prox = ocs.filter(function(c){ return !c.revisada; })[0];
     if(nRev < ocs.length){ bloq.push("Revise as ocorrências (" + nRev + " de " + ocs.length + ")."); alvo.push("oc-" + prox.id); }
     var semFoto = ocs.filter(function(c){ return c.precisaFoto; });
-    if(semFoto.length){ bloq.push(semFoto.length === 1 ? "Falta a foto da peça extra feita (1 ocorrência)." : "Falta a foto da peça extra feita (" + semFoto.length + " ocorrências)."); alvo.push("oc-" + semFoto[0].id); }
+    if(semFoto.length){ bloq.push(semFoto.length === 1 ? "Falta a foto da peça extra feita (OC " + semFoto[0].x.n + ")." : "Falta a foto da peça extra feita (" + semFoto.length + " ocorrências)."); alvo.push("oc-" + semFoto[0].id); }
+    if(!s.finalizada){
+      lotes.forEach(function(L){ if(L.faltam && !motOk(L.m)){ bloq.push("Diga por que " + (L.faltam === 1 ? "falta 1" : "faltam " + L.faltam) + " de " + L.ids.length + ": " + L.nome + "."); alvo.push("lote-" + L.k); } });
+      if(semMot.length){ bloq.push("Diga por que " + qtdIds(semMot) + " do projeto não " + (somaIds(semMot) === 1 ? "foi feita." : "foram feitas.")); alvo.push("en-b-pend"); } }
     /* 22/12: "Falta ENVIAR" deixou de bloquear; o Finalizar envia sozinho */
     var avisos = [];
     var ditas = (semFim || []).filter(function(id){ return sf[id]; }); E.nao = nao;   /* ditas = o líder avisou que não tem a foto; as outras não levam o nome dele */
@@ -615,10 +690,10 @@
     if(s.pend.tipo !== "sem" && s.pend.tipo !== "ha") avisos.push("Pendências da entrega: Não informado.");
     if(s.pend.tipo === "ha" && !String(s.pend.txt || "").trim()) avisos.push("Há pendências, mas nenhuma foi descrita.");
     E.lf = null;
-    return { s: s, conc: conc, nPecas: Object.keys(tipos).reduce(function(n, t){ return n + tipos[t].conc; }, 0), tipos: tipos, semDepois: semDepois, semFim: semFim, ditas: ditas, feitaEm: feitaEm, naoFeitas: Object.keys(nao).map(function(id){ return { id: id, ocs: ocs.filter(function(c){ return nao[id].indexOf(c.id) >= 0; }) }; }), comAntes: comAntes, ocs: ocs, nRev: nRev, bloq: bloq, alvo: alvo, avisos: avisos };
+    return { s: s, conc: conc, nPecas: Object.keys(tipos).reduce(function(n, t){ return n + tipos[t].conc; }, 0), tipos: tipos, semDepois: semDepois, semFim: semFim, ditas: ditas, feitaEm: feitaEm, naoFeitas: Object.keys(nao).map(function(id){ return { id: id, ocs: ocs.filter(function(c){ return nao[id].indexOf(c.id) >= 0; }) }; }), lotes: lotes, soltas: soltas, grupos: grupos, semMot: semMot, naoRel: relN.filter(function(q){ return !q.ja; }), jaRel: relN.filter(function(q){ return q.ja; }), comAntes: comAntes, ocs: ocs, nRev: nRev, bloq: bloq, alvo: alvo, avisos: avisos };
   }
 
-  /* ---------- tela: opção A do Codex, por etapas (design_0.4/retorno_2), escolhida pelo Gustavo em 22/12 ----------
+  /* ---------- tela: opção A do Codex, por etapas (design_0.4/retorno_2), escolhida em 22/12 ----------
      Líder: Fotos -> Ocorrências -> Comentários especiais -> Finalizar, uma por vez. ADM: cinco abas (Retorno 5). */
   var URLS = [];
   function nomeObra(o){ return o.nome.replace(/^TESTE · /, "").replace(/ · ENTREGA 0\.4.*$/, ""); }
@@ -641,11 +716,11 @@
   }
   /* ---- etapas ---- */
   function etapas(k){
-    var s = k.s, env = podeAbrir() && faltaEnviar(), f = !!E.fotos && !k.semDepois.length, ocOk = k.nRev === k.ocs.length && !k.ocs.some(function(c){ return c.precisaFoto; });
+    var s = k.s, f8 = !!s.finalizada, env = podeAbrir() && faltaEnviar(), f = !!E.fotos && !k.semDepois.length, ocOk = k.nRev === k.ocs.length && !k.ocs.some(function(c){ return c.precisaFoto; }), lF = f8 ? [] : k.lotes.filter(function(L){ return !L.ok; }), nM = f8 ? 0 : k.semMot.length;
     return [
       { t: "Fotos", s: !E.fotos ? "Buscar fotos" : k.semDepois.length ? plural(k.semDepois.length, "foto faltando", "fotos faltando") : (k.semFim.length ? k.semFim.length + " sem foto" : "Conferidas") + (env ? " · falta enviar" : ""), ok: f },
-      { t: "Ocorrências", s: !k.ocs.length ? "Nenhuma" : k.nRev < k.ocs.length ? k.nRev + " de " + k.ocs.length + " revisadas" : ocOk ? k.nRev + " de " + k.ocs.length + " revisadas" : "Falta foto da extra", ok: ocOk },
-      { t: "Comentários especiais", s: s.pend.tipo === "ha" ? "Há pendências" : s.pend.tipo === "sem" ? "Sem pendências" : String(s.coment || "").trim() ? "Com comentário" : "Recados e pendências", ok: !!(s.pend.tipo || String(s.coment || "").trim()) },
+      { t: "Ocorrências", s: k.nRev === k.ocs.length && lF.length ? lF.reduce(function(n, L){ return n + L.faltam; }, 0) + " sem registro" : !k.ocs.length ? "Nenhuma" : k.nRev < k.ocs.length ? k.nRev + " de " + k.ocs.length + " revisadas" : ocOk ? k.nRev + " de " + k.ocs.length + " revisadas" : "Falta foto da extra", ok: ocOk && !lF.length },
+      { t: "Comentários especiais", s: nM ? plural(somaIds(k.semMot), "peça sem motivo", "peças sem motivo") : s.pend.tipo === "ha" ? "Há pendências" : s.pend.tipo === "sem" ? "Sem pendências" : String(s.coment || "").trim() ? "Com comentário" : "Recados e pendências", ok: !nM && !!(s.pend.tipo || String(s.coment || "").trim()) },
       { t: "Finalizar", s: E.envio ? { busy: "Enviando…", failed: "Envio incompleto", offline: "Sem sinal" }[E.envio.fase] : k.bloq.length ? "Faltam itens" : "Pronta", ok: false }];
   }
   function primeiraAberta(k){ var e = etapas(k); return !e[0].ok ? 0 : !e[1].ok ? 1 : !e[2].ok ? 2 : 3; }
@@ -682,18 +757,18 @@
     return '<details class="en-grp"><summary>' + tit + ' <span class="en-ct">' + k.conc.length + '</span></summary>'
       + '<input type="search" id="en-busca" placeholder="Procurar por código ou tipo (ex.: 3D3E7, coluna)"><ul class="en-lista" id="en-indice">' + linhas + '</ul></details>';
   }
-  /* 22/12 (Gustavo): primeiro o que aconteceu; o destino vem sugerido e o líder pode mudar */
-  var OQ = [["feito", "Foi feito", "trocado ou consertado aqui · entra no relatório", "entra"], ["feitoem", "Foi feito em outro local", "indique onde · entra no relatório", "entra"],
+  /* 22/12: primeiro o que aconteceu; o destino vem sugerido e o líder pode mudar */
+  var OQ = [["feito", "Foi feito", "trocado ou consertado aqui · entra no relatório", "entra"], ["nao", "Não foi feito", "informar o motivo", "entra"], ["feitoem", "Foi feito em outro local", "indique onde · entra no relatório", "entra"],
             ["visto", "Só vi o dano", "não foi feito · fica de fora", "fora"], ["outro", "Outro recado", "espera, pedido, dúvida · fica de fora", "fora"],
             ["canib", "Posição canibalizada", "tiramos peça daqui · entra só como aviso", "entra"]];
-  /* 22/12 (Gustavo): canibalizada só em casos específicos; aparece quando o texto da ocorrência fala disso (ou já foi respondida assim) */
+  /* 22/12: canibalizada só em casos específicos; aparece quando o texto da ocorrência fala disso (ou já foi respondida assim) */
   function opcoes(c){ return OQ.filter(function(q){ return q[0] !== "canib" || c.r.oq === "canib" || /canibal/i.test(c.x.txt || ""); }); }
   function ehFeito(r){ return r.oq === "feito" || r.oq === "feitoem"; }
   function oqDe(r){ return OQ.filter(function(q){ return q[0] === r.oq; })[0] || null; }
   function localTxt(r){ return r.oq !== "feitoem" ? "" : r.par ? ((E.vis.oc || {})[r.par] && !E.vis.oc[r.par].apagada ? "Junto com a OC " + E.vis.oc[r.par].n : "") : r.peca ? rotPeca(r.peca) : String(r.localTxt || "").trim(); }
   function tipoTxt(r){ return r.extra === true ? "peça extra, fora do projeto" : r.extra === false ? "peça do projeto" : r.extra === "?" ? "projeto ou extra: ADM confere" : ""; }
-  function destinoTxt(r){ var q = oqDe(r); if(!q) return "Não revisada";
-    return q[1] + " · " + (r.destino === "fora" ? "fica de fora (só o ADM vê)" : ehFeito(r) ? ["entra no relatório", tipoTxt(r)].filter(Boolean).join(" · ") : "entra como aviso") + (negada(r) ? " · peça não feita" : ""); }
+  function destinoTxt(r){ var q = oqDe(r); if(!q) return "Não revisada"; if(r.oq === "nao") return q[1] + " · " + motivoTxt(r);
+    return q[1] + " · " + (r.destino === "fora" ? "fica de fora (só o ADM vê)" : ehFeito(r) ? ["entra no relatório", tipoTxt(r), complTxt(r)].filter(Boolean).join(" · ") : "entra como aviso") + (negada(r) ? " · peça não feita" : ""); }
   /* ocorrência -> peça onde o serviço foi feito (Retorno 3 do Codex) */
   function ondeTxt(c){ return c.x.pecaRot || (c.x.peca ? rotPeca(c.x.peca) : "Ponto marcado na planta"); }
   function rotOc(id){ var x = E.vis.oc[id]; return "OC " + x.n + " · " + (String(x.txt || "").trim().slice(0, 60) || "sem texto"); }
@@ -781,13 +856,60 @@
         mostrar(l.slice(0, 8), "Nenhuma peça com esse texto.", l.length > 8 ? "8 de " + l.length + ". Escreva mais para achar." : "Peças encontradas"); }; }
     else { var x = $e("en-local-txt"); $e("en-local-ok").onclick = function(){ var v = x.value.trim(); if(v) usar(null, v); else mostrar([], "Descreva o local."); }; }
   }
+  /* botões de motivo: pode marcar mais de um. alvo diz onde a resposta mora (ver alvoMot) */
+  function motivosH(alvo, m, sem){ return '<div class="en-oq en-mots" role="group" aria-label="Motivo">' + MOT.filter(function(q){ return (sem || []).indexOf(q[0]) < 0; }).map(function(q){ var on = !!m && (m.mot || []).indexOf(q[0]) >= 0; return '<button type="button" data-mv="' + q[0] + '" data-al="' + h(alvo) + '" aria-pressed="' + on + '" class="' + (on ? "on" : "") + '"><b>' + q[1] + '</b></button>'; }).join("") + '</div>'
+      + (m && (m.mot || []).indexOf("outro") >= 0 ? '<textarea rows="2" maxlength="200" data-mt="' + h(alvo) + '" aria-label="Qual foi o motivo?" placeholder="Qual foi o motivo?">' + h(m.motTxt || "") + '</textarea>' : ""); }
+  function alvoMot(s, al){ var q = function(c, g){ s[c] = s[c] || {}; return s[c][g] = s[c][g] || {}; }, r;
+    if(al.slice(0, 5) === "lote:") return q("lote", al.slice(5)); if(al.slice(0, 2) === "g:") return q("pdt", al.slice(2)); r = s.oc[E.oc] = s.oc[E.oc] || {}; return al === "s2" ? r.s2 : r; }
+  function escolha(at, v, on, tit, sub){ return '<button type="button" data-' + at + '="' + h(v) + '" aria-pressed="' + !!on + '" class="' + (on ? "on" : "") + '"><b>' + h(tit) + '</b>' + (sub ? '<small>' + h(sub) + '</small>' : "") + '</button>'; }
+  function tresEsc(at, v){ return '<div class="en-oq en-tres">' + [["0", false, "Do projeto"], ["1", true, "Extra"], ["?", "?", "Não sei"]].map(function(a){ return escolha(at, a[0], v === a[1], a[2]); }).join("") + '</div>'; }
+  function qualPeca(at, m){ return '<div class="en-oq en-tres">' + PECAS2.map(function(p){ return escolha(at, p, m && m.p === p, p === "Outra" ? "Outra peça" : p); }).join("") + '</div>' + (m && m.p === "Outra" ? '<input class="en-campo" data-pt="' + at + '" maxlength="60" aria-label="Qual peça?" placeholder="Qual peça?" value="' + h(m.pt || "") + '">' : ""); }
+  /* depois do "Foi feito": texto vago, quantidade e outro serviço. Quem não precisa não toca em nada disto. */
+  function maisServico(c){
+    var r = c.r, x = c.x, t = "", b = baseQ(x, r), n = Math.max(r.qt || b, b), s2 = r.s2, q = pecaOc(c).tipo || nomeP(r.vg), nm = nomeP(s2).toLowerCase(); if(r.oq !== "feito" || r.destino !== "entra" || r.extra === undefined) return "";
+    if(vago(x)) t += '<h3>' + (limpo(x.txt) ? '“' + h(limpo(x.txt)) + '” não diz qual foi o serviço. O que fez?' : 'O que foi feito?') + '</h3><div class="en-oq en-tres">' + ACOES.map(function(a){ return escolha("va", a, r.vg && r.vg.a === a, a); }).join("") + '</div>' + (r.vg && r.vg.a ? '<h3>Em qual peça?</h3>' + qualPeca("vp", r.vg) : "");
+    if(r.qt !== undefined) t += '<div class="en-qtd"><h3>Quantas foram feitas' + (q ? ' · ' + h(q) : "") + '?</h3><div class="en-linha"><button type="button" class="en-bt sec" data-qt="-1" aria-label="Menos uma"' + (n <= b ? " disabled" : "") + '>−</button><strong>' + n + '</strong><button type="button" class="en-bt" data-qt="1" aria-label="Mais uma">+</button>' + (r.extra === false ? '<span class="en-sub">No projeto: ' + b + '</span>' : "") + '</div></div>'
+      + (r.extra === false && n > b ? '<h3>' + (n - b === 1 ? "A peça a mais é…" : "As " + (n - b) + " peças a mais são…") + '</h3>' + tresEsc("qx", r.qx) : "");
+    if(s2){ t += '<div class="en-s2"><div class="en-linha en-entre"><h3>Qual foi a outra peça?</h3><button type="button" class="en-link" data-s2="tirar">Tirar</button></div>' + qualPeca("sp", s2);
+      if(s2.p) t += '<h3>' + (nm && s2.p !== "Outra" ? "E a " + h(nm) + "?" : "E essa peça?") + '</h3><div class="en-oq">' + escolha("sx", "0", !s2.nao && s2.x === false, "Do projeto", "foi feita") + escolha("sx", "1", !s2.nao && s2.x === true, "Extra", "foi feita, fora do projeto") + escolha("sx", "?", !s2.nao && s2.x === "?", "Não sei", "foi feita, o ADM confere") + escolha("sx", "n", s2.nao, "Não foi feito", "informar o motivo") + '</div>' + (s2.nao ? '<h3>Por que não foi feito?</h3>' + motivosH("s2", s2, ["feito"]) : "");
+      if(!s2.nao && (s2.x === true || s2.x === "?") && c.fotos.length) t += '<h3>A foto também mostra essa peça?</h3><div class="en-oq en-dois2">' + escolha("sf", "usa", s2.usa, "Usar a mesma foto", "ela mostra as duas peças") + escolha("sf", "nova", typeof s2.nf === "number" && c.fotos.length > s2.nf, "Tirar outra foto", "só desta peça") + '</div>';
+      t += '</div>'; }
+    return t + (r.qt === undefined || !s2 ? '<div class="en-linha en-mais8">' + (r.qt === undefined ? '<button type="button" class="en-link" data-qt="0">Alterar quantidade</button>' : "") + (s2 ? "" : '<button type="button" class="en-link" data-s2="abrir">+ Outro serviço</button>') + '</div>' : "");
+  }
+  function efeitoNao(c, k){ var id = c.x.peca, m = id && (E.vis.reg || {})[id], ja = jaFeita(c.r); if(!id || !E.pecas[id]) return "Sem peça ligada na planta: " + (ja ? "sai no relatório como já feita." : "vai em Pendências."); if(k.feitaEm[id]) return "";
+    return m && m.st === "concluido" ? "Sai das concluídas da equipe. " + (ja ? "Não fica pendente." : "Vai para as peças não feitas.") : ja ? "Já não conta nas concluídas. Não fica pendente." : "A peça já está fora das concluídas. Não desconta de novo."; }
+  /* a lista de trabalho do líder: cada ocorrência, e um cartão só para as obrigatórias iguais */
+  function itensOc(k){ var r = [], v = {}, lt = function(L){ if(v[L.k]) return; v[L.k] = 1; r.push({ id: "lote-" + L.k, L: L, rot: L.nome + " · " + L.reg + " de " + L.ids.length, ok: L.ok }); };
+    k.ocs.forEach(function(c){ if(c.lote) lt(c.lote); else r.push({ id: c.id, c: c, rot: "OC " + c.x.n, ok: c.revisada && !c.precisaFoto }); }); k.lotes.forEach(lt); return r; }
+  function seletorOc(l, it){ return '<select id="en-qual-oc" aria-label="Ocorrência">' + l.map(function(y){ return '<option value="' + h(y.id) + '"' + (y === it ? " selected" : "") + '>' + h(y.rot) + (y.ok ? " ✓" : "") + '</option>'; }).join("") + '</select>'; }
+  function cartaoLote(k, l, it){
+    var L = it.L, T = L.ids.length, n = L.cs.length, fin = !!k.s.finalizada, semF = !E.fotos && n, pend = l.filter(function(y){ return y !== it && !y.ok; }).length;
+    var t = '<div class="en-oc"><div class="en-linha en-entre en-topo-oc"><div class="en-reg-oc"><span>Ocorrências obrigatórias iguais</span><p class="en-txt">' + h([L.nome, L.esp].filter(Boolean).join(" · ")) + '</p></div>' + seletorOc(l, it) + '</div></div>'
+      + '<div class="en-nums en-n3"><div><strong>' + L.reg + ' / ' + T + '</strong><span>registrados</span></div><div><strong>' + (E.fotos ? L.comFoto : "—") + '</strong><span>com foto</span></div><div' + (L.faltam ? ' class="en-am"' : "") + '><strong>' + L.faltam + '</strong><span>sem registro</span></div></div><progress max="' + T + '" value="' + L.reg + '"></progress>';
+    if(E.fotos && L.semFoto) t += '<div class="en-falta">' + plural(L.semFoto, "registro está sem foto", "registros estão sem foto") + '. Responda à parte.</div>';
+    if(semF) return t + '<button type="button" class="en-bt" id="en-buscar">Buscar fotos dos envios</button>';
+    if(n) t += '<div class="en-linha">' + '<button type="button" class="en-bt sec" data-lote-ver="' + h(L.k) + '">Ver ' + plural(n, "foto", "fotos") + '</button>' + (fin || L.resp ? '<b class="en-ok">✓ ' + n + " " + (L.cs[0].r.extra === true ? (n === 1 ? "extra confirmada" : "extras confirmados") : "do projeto") + '</b>' + (fin ? "" : '<button type="button" class="en-link" data-lote-x="">Mudar</button>') : '<button type="button" class="en-bt" data-lote-x="1">Confirmar ' + plural(n, "extra", "extras") + '</button><button type="button" class="en-link" data-lote-x="0">São do projeto</button>') + '</div>';
+    if(L.faltam && fin) t += L.m ? '<p class="en-dest">' + L.faltam + ' sem registro: ' + h(motivoTxt(L.m)) + '</p>' : "";
+    else if(L.faltam && (!n || L.resp)) t += '<h3 id="en-oque">Por que ' + (L.faltam === 1 ? "falta 1" : "faltam " + L.faltam) + '?</h3>' + motivosH("lote:" + L.k, L.m, ["feito", "semlugar"]) + '<p class="en-sub">O motivo vai em Pendências. Se já foram feitos, registre a ocorrência e a foto na planta.</p>';
+    return t + '<div class="en-pe en-linha en-entre"><span></span>' + (fin ? "" : '<button type="button" class="en-bt' + (L.ok ? "" : " espera") + '" id="en-avancar">' + (pend ? "Confirmar e avançar →" : "Confirmar e ir para os comentários →") + '</button>') + '</div>';
+  }
+  function verLote(k, chave_){ var L = k.lotes.filter(function(q){ return q.k === chave_; })[0]; if(!L) return; var ed = E.aba === "lider" && !k.s.finalizada;
+    var m = janela(plural(L.cs.length, "foto", "fotos") + " · " + L.ids.length + " previstos", function(){ return '<div class="en-lote-f">' + L.cs.map(function(c){ var d = c.fotos.filter(function(f){ return etapaFoto(f) === "DEPOIS"; }).slice(-1)[0] || c.fotos[c.fotos.length - 1]; return '<div>' + (d ? mini(d, "OC " + c.x.n) : "OC " + h(c.x.n) + " · sem foto") + (ed ? '<button type="button" class="en-link" data-solta="' + h(c.id) + '">Responder à parte</button>' : "") + '</div>'; }).join("") + '</div>' + (L.faltam ? '<div class="en-falta">' + L.faltam + ' sem registro</div>' : ""); });
+    m.querySelectorAll("[data-solta]").forEach(function(b){ b.onclick = function(){ var id = b.getAttribute("data-solta"), s = estado(E.obra); s.oc[id] = { solta: true }; salvar(E.obra, s); fecharLocal(); E.oc = id; repintar(); }; }); }
+  /* peças pendentes sem ocorrência: um motivo por tipo de peça; a que tem outro motivo sai do grupo */
+  function blocoPendentes(k){
+    var g = k.grupos, todas, um; if(!g.length || k.s.finalizada) return ""; todas = g.reduce(function(l, q){ return l.concat(q.ids); }, []); um = g.filter(function(q){ return q.ok; })[0];
+    return '<div id="en-b-pend"><h3>' + (somaIds(todas) === 1 ? "1 peça do projeto não foi feita" : qtdIds(todas) + " do projeto não foram feitas") + '. Por quê?</h3><p class="en-sub">Um motivo para cada tipo de peça. Pode marcar mais de um.</p>'
+      + g.map(function(q){ return '<div class="en-grupo' + (q.ok ? " ok" : "") + '"><div class="en-linha en-entre"><b>' + h(q.tit) + (q.k === q.ids[0] ? "" : " · " + qtdIds(q.ids)) + '</b>' + (q.ok ? '<span class="en-ok">✓</span>' : um && k.semMot.length ? '<button type="button" class="en-link" data-mesmo="' + h(um.k) + '">Mesmo motivo em todas</button>' : "") + '</div>' + motivosH("g:" + q.k, q.m)
+        + (q.k === q.ids[0] ? '<button type="button" class="en-link" data-junta="' + h(q.k) + '">Voltar para o grupo</button>' : '<details class="en-grp"><summary>Ver ' + (q.ids.length === 1 ? "a peça" : "as peças") + '</summary><ul class="en-lista">' + q.ids.map(function(id){ return '<li><span>' + h(rotQ(id)) + '</span>' + (q.ids.length > 1 ? '<button type="button" class="en-link" data-separa="' + h(id) + '">Tem outro motivo</button>' : "") + '</li>'; }).join("") + '</ul></details>') + '</div>'; }).join("") + '</div>';
+  }
   function etapaOcs(k){
-    var l = k.ocs; if(!l.length) return titulo("Validação das ocorrências", "Nenhuma ocorrência registrada nesta obra.") + '<div class="en-pe"><button type="button" class="en-bt" data-passo="2">Comentários especiais →</button></div>';
-    var c = l.filter(function(x){ return x.id === E.oc; })[0] || l.filter(function(x){ return !x.revisada || x.precisaFoto; })[0] || l[0]; E.oc = c.id;
-    var x = c.x, r = c.r, peca = x.pecaRot || (x.peca ? rotPeca(x.peca) : ""), i = l.indexOf(c), noCartao = !!c.junto || (r.oq === "feitoem" && !!localTxt(r));
-    var t = '<div class="en-linha en-entre"><h2>Validação das ocorrências</h2><b>' + k.nRev + " de " + l.length + ' revisadas</b></div><progress max="' + l.length + '" value="' + k.nRev + '"></progress>'
-      + '<div class="en-oc" id="oc-' + h(c.id) + '"><div class="en-linha en-entre en-topo-oc"><div class="en-reg-oc"><span>OC ' + h(x.n) + " · " + h([x.dia ? dia(x.dia) : "", peca || "sem peça ligada"].filter(Boolean).join(" · ")) + '</span><p class="en-txt">' + h(x.txt || "(sem texto)") + '</p></div>'
-      + '<select id="en-qual-oc" aria-label="Ocorrência">' + l.map(function(y){ return '<option value="' + h(y.id) + '"' + (y === c ? " selected" : "") + '>OC ' + h(y.x.n) + (y.revisada && !y.precisaFoto ? " ✓" : "") + '</option>'; }).join("") + '</select></div>'
+    var l = k.ocs, its = itensOc(k), it; if(!its.length) return titulo("Validação das ocorrências", "Nenhuma ocorrência registrada nesta obra.") + '<div class="en-pe"><button type="button" class="en-bt" data-passo="2">Comentários especiais →</button></div>';
+    it = its.filter(function(x){ return x.id === E.oc; })[0] || its.filter(function(x){ return !x.ok; })[0] || its[0]; E.oc = it.id; var c = it.c;
+    var topo8 = '<div class="en-linha en-entre"><h2>Validação das ocorrências</h2><b>' + k.nRev + " de " + l.length + ' revisadas</b></div><progress max="' + (l.length || 1) + '" value="' + k.nRev + '"></progress>'; if(it.L) return topo8 + cartaoLote(k, its, it);
+    var x = c.x, r = c.r, peca = x.pecaRot || (x.peca ? rotPeca(x.peca) : ""), noCartao = !!c.junto || (r.oq === "feitoem" && !!localTxt(r));
+    var t = topo8 + '<div class="en-oc" id="oc-' + h(c.id) + '"><div class="en-linha en-entre en-topo-oc"><div class="en-reg-oc"><span>OC ' + h(x.n) + " · " + h([x.dia ? dia(x.dia) : "", peca || "sem peça ligada"].filter(Boolean).join(" · ")) + '</span><p class="en-txt">' + h(x.txt || "(sem texto)") + '</p></div>'
+      + seletorOc(its, it) + '</div>'
       + (noCartao ? "" : c.fotos.length ? '<div class="en-minis">' + c.fotos.slice(0, 8).map(function(f, j){ var e = typeof Nucleo.etapaDaFotoOc === "function" ? Nucleo.etapaDaFotoOc(f) : null; return mini(f, e || "Foto " + (j + 1)); }).join("") + '</div>' : '<p class="en-sub">Sem foto.</p>')
       + (noCartao ? "" : '<button type="button" class="en-link" data-ponto="1">' + (E.ponto ? "Esconder planta" : "Ver ponto na planta") + '</button>'
       + (E.ponto ? cartaoMapa("oc", c.id, '<p class="en-sub">O pino mostra onde a ocorrência foi marcada.</p>', "oc") : "")) + '</div>';
@@ -802,19 +924,22 @@
         t += '<h3>Essa peça é do projeto?</h3><div class="en-oq en-tres">' + [["0", false, "Do projeto", "já estava no escopo, mesmo que tenha mudado de lugar"], ["1", true, "Extra", "fora do projeto, feita a mais"], ["?", "?", "Não sei", "o ADM confere"]].map(function(a){
           return '<button type="button" data-x="' + a[0] + '" class="' + (r.extra === a[1] ? "on" : "") + '"><b>' + a[2] + '</b><small>' + a[3] + '</small></button>'; }).join("") + '</div>';
       }
+      if(r.oq === "nao") t += '<h3>Por que não foi feito?</h3>' + motivosH("oc", r) + (motOk(r) && efeitoNao(c, k) ? '<div class="en-info">' + h(efeitoNao(c, k)) + '</div>' : "");
+      t += maisServico(c);
       if(c.perg) t += '<h3>Esta peça foi feita?</h3><p class="en-sub">' + h(rotPeca(x.peca)) + '. Na planta ela está marcada como concluída.</p><div class="en-oq en-dois2">' + [["1", true, "Sim, foi feita", "continua nas peças concluídas"], ["0", false, "Não foi feita", "sai das concluídas; o motivo vai no relatório"]].map(function(a){
         return '<button type="button" data-pf="' + a[0] + '" class="' + (r.pecaFeita && !c.conf && r.pecaFeita.ok === a[1] ? "on" : "") + '"><b>' + a[2] + '</b><small>' + a[3] + '</small></button>'; }).join("") + '</div>';
-      if(c.precisaFoto) t += '<div class="en-falta"><b>' + (r.extra === "?" ? "Sem saber se é extra, precisa de foto." : "Peça extra precisa de foto.") + '</b><div class="en-linha">' + btTirar("oc", c.id) + '</div></div>';
+      if(c.precisaFoto && !(c.fotos.length && !s2SemFoto(r, c.fotos.length)) && !(c.fotos.length && r.s2)) t += '<div class="en-falta"><b>' + (r.extra === false ? "A peça a mais precisa de foto." : r.extra === "?" ? "Sem saber se é extra, precisa de foto." : "Peça extra precisa de foto.") + '</b><div class="en-linha">' + btTirar("oc", c.id) + '</div></div>';
     }
-    var pend = l.filter(function(y){ return y !== c && (!y.revisada || y.precisaFoto); }).length;
-    return t + '<div class="en-pe en-linha en-entre">' + (r.oq ? '<label class="en-incluir"><input type="checkbox" id="en-incluir"' + (r.destino === "entra" ? " checked" : "") + '>' + (ehFeito(r) ? "Incluir no relatório" : "Incluir como aviso no relatório") + '</label>' : '<span class="en-sub">Selecione uma resposta</span>')
+    var pend = its.filter(function(y){ return y !== it && !y.ok; }).length;
+    return t + '<div class="en-pe en-linha en-entre">' + (r.oq === "nao" ? '<span class="en-sub">O motivo vai no relatório</span>' : r.oq ? '<label class="en-incluir"><input type="checkbox" id="en-incluir"' + (r.destino === "entra" ? " checked" : "") + '>' + (ehFeito(r) ? "Incluir no relatório" : "Incluir como aviso no relatório") + '</label>' : '<span class="en-sub">Selecione uma resposta</span>')
       + '<button type="button" class="en-bt' + (c.revisada && !c.precisaFoto ? "" : " espera") + '" id="en-avancar">' + (pend ? "Confirmar e avançar →" : "Confirmar e ir para os comentários →") + '</button></div>';
   }
   function etapaComent(k){
     var s = k.s, p = s.pend;
-    return titulo("Comentários especiais", "O que precisa constar no relatório desta obra? É opcional.")
+    var au = pendLinhas(k);
+    return blocoPendentes(k) + titulo("Comentários especiais", "O que precisa constar no relatório desta obra? É opcional.")
       + '<textarea id="en-coment" rows="4" aria-label="Comentários especiais" placeholder="Ex.: a equipe do cliente acompanhou a conferência.">' + h(s.coment || "") + '</textarea>'
-      + '<h3>Ficou algo por fazer?</h3><div class="en-oq en-dois"><button type="button" data-p="sem" class="' + (p.tipo === "sem" ? "on" : "") + '"><b>Sem pendências</b></button><button type="button" data-p="ha" class="' + (p.tipo === "ha" ? "on" : "") + '"><b>Há pendências</b></button></div>'
+      + (au.length ? '<h3>Pendências que já vão no relatório</h3><ul class="en-lista">' + au.map(function(q){ return '<li><span>' + h(q) + '</span></li>'; }).join("") + '</ul>' : "") + '<h3>' + (au.length ? "Mais alguma pendência?" : "Ficou algo por fazer?") + '</h3><div class="en-oq en-dois"><button type="button" data-p="sem" class="' + (p.tipo === "sem" ? "on" : "") + '"><b>' + (au.length ? "Só essas" : "Sem pendências") + '</b></button><button type="button" data-p="ha" class="' + (p.tipo === "ha" ? "on" : "") + '"><b>Há pendências</b></button></div>'
       + (p.tipo === "ha" ? '<textarea id="en-pend-txt" rows="3" aria-label="Pendências" placeholder="O que faltou e por quê?">' + h(p.txt || "") + '</textarea>' : "")
       + '<div class="en-pe"><button type="button" class="en-bt" data-passo="3">Ver resumo da entrega →</button></div>';
   }
@@ -835,9 +960,9 @@
       + k.bloq.map(function(b, i){ return '<button type="button" class="en-falta en-ir" data-ir="' + h(k.alvo[i]) + '">' + h(b) + ' <span>→</span></button>'; }).join("")
       + tabelaQtd(k) + linhaOcs(k)
       + '<ul class="en-res"><li><span>Fotos do DEPOIS</span><b>' + (E.fotos ? (k.conc.length - k.semFim.length) + " de " + k.conc.length : "não conferidas") + '</b></li>'
-      + (k.naoFeitas.length ? '<li><span>Peças do projeto não feitas</span><b>' + somaIds(k.naoFeitas.map(function(q){ return q.id; })) + '</b></li>' : "")
-      + [["Peças extras feitas", g.extras], ["Outros serviços feitos", g.feitos], ["Posições canibalizadas", g.canib], ["Outros avisos", g.avisos], ["Projeto ou extra: falta classificar", g.duvida], ["Ficam de fora (só o ADM vê)", g.fora]].map(function(x){ return '<li><span>' + x[0] + '</span><b>' + x[1].length + '</b></li>'; }).join("")
-      + '<li><span>Comentários</span><b>' + (String(k.s.coment || "").trim() ? "Sim" : "Não informado") + '</b></li><li><span>Pendências</span><b>' + h(pendTxt(k)) + '</b></li></ul>'
+      + (k.naoRel.length ? '<li><span>Peças do projeto não feitas</span><b>' + somaIds(k.naoRel.map(function(q){ return q.id; })) + '</b></li>' : "") + (k.jaRel.length ? '<li><span>Já estavam feitas antes da equipe</span><b>' + somaIds(k.jaRel.map(function(q){ return q.id; })) + '</b></li>' : "")
+      + [["Peças extras feitas", nCls(g.extras, g, true)], ["Outros serviços feitos", nCls(g.feitos, g, false)], ["Posições canibalizadas", g.canib], ["Outros avisos", g.avisos], ["Projeto ou extra: falta classificar", nCls(g.duvida, g, "?")], ["Ficam de fora (só o ADM vê)", g.fora]].map(function(x){ return '<li><span>' + x[0] + '</span><b>' + (typeof x[1] === "number" ? x[1] : x[1].length) + '</b></li>'; }).join("")
+      + '<li><span>Comentários</span><b>' + (String(k.s.coment || "").trim() ? "Sim" : "Não informado") + '</b></li><li><span>Pendências</span><b>' + h(pendTxt(k)).replace(/\n/g, "<br>") + '</b></li></ul>'
       + (podeAbrir() && OBRA === o ? "" : '<div class="en-falta en-linha en-entre"><span><b>Para finalizar, o app precisa estar no papel Líder.</b><br>Agora ele está em ' + (papel() === "adm" ? "ADM" : "consulta") + ', que só consulta. Suas respostas ficam guardadas.</span>' + (typeof acessosDoTeste === "function" && papel() !== "lider" ? '<button type="button" class="en-bt" id="en-virar">Trocar para Líder</button>' : "") + '</div>')
       + '<div class="en-pe"><button type="button" class="en-bt' + (k.bloq.length || !podeAbrir() ? " espera" : "") + '" id="en-finalizar">Finalizar entrega</button></div><p class="en-sub">' + (podeAbrir() && faltaEnviar() ? (novas().length ? plural(novas().length, "foto nova vai junto", "fotos novas vão junto") : "As alterações da planta vão junto") + ", sem precisar tocar em ENVIAR. " : "") + 'Depois de finalizar, a obra vai para o ADM e não volta para você.</p>';
   }
@@ -855,21 +980,27 @@
   function avisoFeita(c){ return (c.r.oq === "visto" || c.r.oq === "outro") && c.feita; }
   function porAdm(q){ return q.ocs.some(function(c){ return c.r.pecaFeita && c.r.pecaFeita.por === "adm"; }); }
   function textoPacote(o, k, g){
-    var pr = periodo(k), p = k.s.pend, L = [], ls = function(tit, l){ L.push("", tit + ": " + (l.length || "nenhuma")); l.forEach(function(c){
+    var pr = periodo(k), p = k.s.pend, L = [], ls = function(tit, l, cls){ var mm = cls === undefined ? [] : g.mais.filter(function(q){ return q.cls === cls; }), ja = {}, nT = l.reduce(function(n, c){ return n + qtdC(c); }, 0) + mm.reduce(function(n, q){ return n + q.n; }, 0); L.push("", tit + ": " + (nT || "nenhuma"));
+      /* obrigatórias iguais, confirmadas de uma vez: uma linha só; a lista de fotos traz uma por uma */
+      k.lotes.forEach(function(q){ var cs = l.filter(function(c){ return c.lote === q; }); if(!cs.length) return; cs.forEach(function(c){ ja[c.id] = 1; }); L.push("- " + cs.length + " de " + q.ids.length + " · " + [q.nome, q.esp].filter(Boolean).join(", ") + " · " + (E.fotos ? cs.filter(function(c){ return c.fotos.length; }).length + " com foto" : "fotos não conferidas") + " · OC " + virgulas(cs.map(function(c){ return c.x.n; }))); });
+      l.filter(function(c){ return !ja[c.id]; }).forEach(function(c){
 var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.x.n + (y.x.dia ? " (" + dia(y.x.dia) + ")" : "") + ": " + String(y.x.txt || "").replace(/\s+/g, " ").trim() + (y.x.pecaRot ? " [" + (ex ? "ponto marcado: " : "") + y.x.pecaRot + "]" : ""); }, ft = function(y){ return E.fotos ? y.fotos.length + " foto(s)" : "fotos não conferidas"; };
       L.push(c.par ? "- UM SERVIÇO SÓ, em duas ocorrências. " + (ex ? "PONTO MARCADO" : "PEÇA NO PROJETO") + ": " + um(c.ori) + " · " + ft(c.ori) + " · FEITO EM: " + um(c.loc) + " · " + ft(c.loc) + (jaConta(c) ? " · a peça já está nas quantidades, não somar de novo" : "")
-        : "- " + um(c) + (localTxt(c.r) ? " · FEITO EM: " + localTxt(c.r) : "") + " · " + ft(c) + (avisoFeita(c) ? " · a peça deste ponto está nas concluídas" : "")); }); };
+        : "- " + um(c) + (localTxt(c.r) ? " · FEITO EM: " + localTxt(c.r) : "") + (complTxt(c.r, c.x) ? " · " + complTxt(c.r, c.x) : "") + " · " + ft(c) + (avisoFeita(c) ? " · a peça deste ponto está nas concluídas" : "")); });
+      mm.forEach(function(q){ L.push("- OC " + q.c.x.n + " (a mesma já citada): " + q.t + (cls === false ? " · não somar nas quantidades da planta" : "")); }); };
     L.push("Obra: " + nomeObra(o) + " · " + (o.codigo || ""), "Líder: " + (E.env.lider || "não informado"));
     if(pr) L.push("Peças concluídas de " + pr.de + " a " + pr.ate);
     L.push("Concluído: " + qtdTxt(k));
     L.push("", "Quantidades de peças (na planta / concluídas):");
-    Object.keys(k.tipos).sort().forEach(function(t){ L.push("- " + t + ": " + k.tipos[t].projeto + " / " + k.tipos[t].conc); });
+    Object.keys(k.tipos).sort().forEach(function(t){ L.push("- " + t + ": " + k.tipos[t].projeto + " / " + k.tipos[t].conc + (k.tipos[t].ja ? " · " + k.tipos[t].ja + " já " + (k.tipos[t].ja === 1 ? "estava feita" : "estavam feitas") + " antes da equipe" : "")); });
     L.push("Extras e ocorrências não alteram o total.");
-    if(k.naoFeitas.length){ L.push("", "Peças do projeto NÃO feitas (já estão fora das concluídas): " + qtdIds(k.naoFeitas.map(function(q){ return q.id; }))); k.naoFeitas.forEach(function(q){ L.push("- " + rotQ(q.id) + (porAdm(q) ? " · conferido pelo ADM" : " · informado pelo líder") + q.ocs.filter(function(c){ return c.r.destino === "entra"; }).map(function(c){ return " · OC " + c.x.n + ": " + limpo(c.x.txt); }).join("")); }); }
+    var linN = function(q){ L.push("- " + rotQ(q.id) + (q.mot && !q.ja ? " · motivo: " + q.mot : "") + (porAdm(q) ? " · conferido pelo ADM" : " · informado pelo líder") + q.ocs.filter(function(c){ return c.r.destino === "entra"; }).map(function(c){ return " · OC " + c.x.n + ": " + limpo(c.x.txt); }).join("")); }, jaS = k.soltas.filter(function(c){ return jaFeita(c.r); });
+    if(k.naoRel.length){ L.push("", "Peças do projeto NÃO feitas (já estão fora das concluídas): " + qtdIds(k.naoRel.map(function(q){ return q.id; }))); k.naoRel.forEach(linN); }
+    if(k.jaRel.length + jaS.length){ L.push("", "Peças que JÁ ESTAVAM feitas antes da equipe (não são produção desta entrega nem pendência): " + (k.jaRel.length ? qtdIds(k.jaRel.map(function(q){ return q.id; })) : jaS.length)); k.jaRel.forEach(linN); jaS.forEach(function(c){ L.push("- sem peça ligada · OC " + c.x.n + ": " + limpo(c.x.txt)); }); }
     L.push("", "Fotos: a lista de fotos acompanha as imagens, uma linha por arquivo. Uma foto em grupo vale para todos os códigos da linha dela.", "Fotos do DEPOIS: " + (E.fotos ? (k.conc.length - k.semFim.length) + " de " + k.conc.length + " pontos" : "não conferidas"));
     if(k.semFim && k.semFim.length){ L.push("Peças concluídas sem foto do DEPOIS: " + qtdIds(k.semFim)); k.semFim.forEach(function(id){ L.push("- " + rotQ(id) + (k.ditas.indexOf(id) >= 0 ? " · o líder não registrou" : "")); }); }
-    ls("Peças extras feitas", g.extras); ls("Outros serviços feitos, peça do projeto (ocorrências)", g.feitos); if(g.duvida.length) ls("A CONFERIR: projeto ou extra", g.duvida); ls("Posições canibalizadas (aviso, não é serviço)", g.canib); ls("Outros avisos", g.avisos);
-    L.push("", "Pendências: " + (p.tipo === "sem" ? "sem pendências" : p.tipo === "ha" ? (p.txt || "há, mas não descritas") : "não informado"));
+    ls("Peças extras feitas", g.extras, true); ls("Outros serviços feitos, peça do projeto (ocorrências)", g.feitos, false); if(g.duvida.length + g.duv2.length) ls("A CONFERIR: projeto ou extra", g.duvida, "?"); ls("Posições canibalizadas (aviso, não é serviço)", g.canib); ls("Outros avisos", g.avisos);
+    var pa = pendLinhas(k); L.push("", "Pendências:" + (pa.length ? "\n- " + pa.concat(p.tipo === "ha" ? limpo(p.txt) || "outras, não descritas" : []).join("\n- ") : " " + (p.tipo === "sem" ? "sem pendências" : p.tipo === "ha" ? (p.txt || "há, mas não descritas") : "não informado")));
     L.push("", "Observações do líder: " + (String(k.s.coment || "").trim() || "não informado"));
     L.push("", "Finalização: " + (k.s.finalizada ? k.s.finalizada.por + ", " + new Date(k.s.finalizada.em).toLocaleString("pt-BR").slice(0, 17).replace(",", "") : "ainda não"));
     return L.join("\n");
@@ -892,8 +1023,9 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
     var ex = m.r.extra === true;
     if(m.par) return c === m.ori ? (ex ? "Peça extra, fora do projeto" : "Peça no projeto") + " (" + n + ")" + (onde ? (ex ? ", ponto marcado: " : ": ") + onde : "") + ". Feita em outro local, na OC " + m.loc.x.n : "Local real onde foi feita (" + n + ") a peça " + (ex ? "extra " : "") + "da OC " + m.ori.x.n + (!ex && (m.ori.x.peca || m.ori.x.pecaRot) ? ": " + lugar(ondeTxt(m.ori)) : "");
     if(m.r.oq === "canib") return "Posição canibalizada (" + n + "): " + (txt || onde);
+    if(m.r.oq === "nao") return (jaFeita(m.r) ? "Já estava feita" : "Não foi feito") + " (" + n + ")" + (onde ? ", " + onde : "") + (jaFeita(m.r) ? "" : ": " + motivoTxt(m.r));
     if(!ehFeito(m.r)) return "Aviso (" + n + "): " + (txt || onde);
-    return (m.r.extra === true ? "Peça extra, fora do projeto" : m.r.extra === "?" ? "A conferir, projeto ou extra" : "Peça do projeto") + " (" + n + ")" + (onde ? (ex ? ", ponto marcado: " : ", ") + onde : "") + (m.r.oq === "feitoem" ? ", feita em outro local: " + lugar(localTxt(m.r)) : "") + (txt ? ": " + txt : "");
+    return (m.r.extra === true ? "Peça extra, fora do projeto" : m.r.extra === "?" ? "A conferir, projeto ou extra" : "Peça do projeto") + " (" + n + ")" + (onde ? (ex ? ", ponto marcado: " : ", ") + onde : "") + (m.r.oq === "feitoem" ? ", feita em outro local: " + lugar(localTxt(m.r)) : "") + (txt ? ": " + txt : "") + (complTxt(m.r, m.x) ? " · " + complTxt(m.r, m.x) : "");
   }
   function listaFotos(k){
     var conc = {}, usados = {}, l = [], leg = admDe(k.s).leg; k.conc.forEach(function(id){ conc[id] = 1; });
@@ -901,7 +1033,7 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
       var x, ps = [], gr = null, m = null, oc = f.alvo === "oc" || /^oc-/.test(f.peca || "");
       if(oc){
         var c = k.ocs.filter(function(y){ return y.id === f.peca; })[0]; m = c && (c.junto || c); if(!m || m.r.destino !== "entra" || !m.revisada) return;
-        x = { lado: etapaFoto(f), pontos: [], ocorrencia: { numero: c.x.n, servico: nomeOc(m), tipo: m.r.oq === "canib" ? "canibalizada" : !ehFeito(m.r) ? "aviso" : m.r.extra === true ? "extra" : m.r.extra === "?" ? "a conferir" : "projeto", outroLocal: m.r.oq === "feitoem", papel: m.r.oq !== "feitoem" ? null : c !== m.ori ? "local real" : m.r.extra === true ? "ponto marcado" : "peça no projeto", texto: limpo(c.x.txt) }, legenda: legendaOc(c, m) };
+        x = { lado: etapaFoto(f), pontos: [], ocorrencia: { numero: c.x.n, servico: nomeOc(m), tipo: m.r.oq === "canib" ? "canibalizada" : m.r.oq === "nao" ? (jaFeita(m.r) ? "já estava feita" : "não feita") : !ehFeito(m.r) ? "aviso" : m.r.extra === true ? "extra" : m.r.extra === "?" ? "a conferir" : "projeto", outroLocal: m.r.oq === "feitoem", papel: m.r.oq !== "feitoem" ? null : c !== m.ori ? "local real" : m.r.extra === true ? "ponto marcado" : "peça no projeto", texto: limpo(c.x.txt) }, legenda: legendaOc(c, m) };
       } else {
         ps = pecasF(f).filter(function(id){ return conc[id]; }); if(!ps.length) return;
         gr = typeof Nucleo.grupoDaFoto === "function" && !f.solta && !(f.corP && f.corP.length < 2) ? Nucleo.grupoDaFoto(f) : null;
@@ -996,10 +1128,10 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
     + ".item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr) minmax(0,1.15fr);gap:18px;background:#fff;border:1px solid #cedae6;border-radius:12px;padding:14px;margin:0 0 14px;align-items:start;break-inside:avoid}.extra{border-color:#c2185b}"
     + "figure{margin:0}img{display:block;width:100%;border-radius:8px}.planta{border:1px solid #cedae6}figure+figure{margin-top:12px}figcaption{font-size:13px;color:#435970;margin-top:6px}.legenda{font-size:16px;font-weight:700;color:#0b1a2b;overflow-wrap:anywhere}.vazio{display:grid;place-items:center;min-height:120px;border:1px dashed #829ab1;border-radius:8px;color:#435970}"
     + ".simb{font-weight:700;white-space:nowrap}.num{display:inline-block;min-width:22px;border-radius:11px;background:#b8edff;border:2px solid #102c45;color:#102c45;font-weight:700;text-align:center;font-size:12px}.leg{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:4px 18px;background:#fff;border:1px solid #cedae6;border-radius:12px;padding:12px 14px;margin-top:16px;font-size:14px}.leg h2{grid-column:1/-1;margin:0 0 4px;font-size:16px}.leg svg{width:24px;height:24px;vertical-align:middle;margin-right:4px}"
-    + ".rola{overflow-x:auto}.infos{min-width:0;overflow-x:auto}.infos td,.infos th{padding:6px 5px;font-size:13px}.infos .cod{white-space:nowrap}dl{margin:10px 0 0}dl div{margin-bottom:8px}dt{font-size:13px;color:#435970}dd{margin:0;overflow-wrap:anywhere}@media(max-width:820px){.item{grid-template-columns:minmax(0,1fr)}}";
+    + ".rola{overflow-x:auto}.rola+.item{margin-top:14px}.infos{min-width:0;overflow-x:auto}.infos td,.infos th{padding:6px 5px;font-size:13px}.infos .cod{white-space:nowrap}dl{margin:10px 0 0}dl div{margin-bottom:8px}dt{font-size:13px;color:#435970}dd{margin:0;overflow-wrap:anywhere}@media(max-width:820px){.item{grid-template-columns:minmax(0,1fr)}}";
   function nomeHtml(o){ var l = function(x){ return String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60); }; return ["Entrega", l(nomeObra(o)), l(o.codigo)].filter(Boolean).join("_") + ".html"; }
   function montarHtml(o, k, l, passo){
-    var g = separar(k), abas = nomesAreas(), varias = abas.length > 1, P = [], partes = [], pr = periodo(k), feitos = g.extras.concat(g.duvida, g.feitos), avisos = g.canib.concat(g.avisos), ultima = ["", null];
+    var g = separar(k), abas = nomesAreas(), varias = abas.length > 1, P = [], partes = [], pr = periodo(k), feitos = g.extras.concat(g.duvida, g.feitos), jaT = Object.keys(k.tipos).some(function(t){ return k.tipos[t].ja; }), avisos = g.canib.concat(g.avisos), ultima = ["", null];
     var abaDa = function(id){ for(var i = 0; i < P.length; i++) if(P[i].real[id]) return i; return -1; }, areaOc = function(c){ return Math.max(0, abas.indexOf(c.x.area)); };
     var simb = function(id){ var a = abaDa(id), s = a < 0 ? null : P[a].sig[id]; return !s ? "" : s[0] ? '<span class="simb" style="color:' + s[1] + '">' + h(s[0]) + '</span>' : '<span class="simb" style="color:' + s[1] + '" title="símbolo sem letra na planta">●</span>'; };
     var tabela = function(ids){
@@ -1015,11 +1147,11 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
     var itemPeca = function(x){ var d = x.dados, ids = x.ids; return { x: x, sec: "servico", tit: d.legendaOriginal ? d.legenda : titPecas(ids), tab: tabela(ids), cods: ids, onde: ondePecas(ids), inf: [] }; };
     var itemOc = function(c, m, x){
       var f = ehFeito(m.r), inf = [], id = E.pecas[c.x.peca] ? c.x.peca : null, loc = !!m.par && c === m.loc, ido = m.par && m.r.extra !== true && E.pecas[m.ori.x.peca] ? m.ori.x.peca : null, proj = f && m.r.extra !== true && !loc && id, feita = avisoFeita(m), q = pecaOc(c), lugar = function(y){ return "OC " + y.x.n + (y.x.peca || y.x.pecaRot ? " · " + [pecaOc(y).tipo, pecaOc(y).lugar, pecaOc(y).codigo].filter(Boolean).join(" · ") : ""); };
-      if(f) inf.push(["Situação", m.r.extra === true ? "Peça extra, fora do projeto" : m.r.extra === false ? "Peça do projeto" : "A conferir: projeto ou extra"]); else inf.push(["Situação", m.r.oq === "canib" ? "Posição canibalizada: a peça saiu daqui para outro local" : m.r.oq === "visto" ? (feita ? "Dano visto" : "Dano visto, não trocado") : "Aviso do líder"]);
-      if(m.nega) inf.push(["Peça do projeto", "Não foi feita"]); else if(feita) inf.push(["Peça do projeto", "Está nas concluídas"]); if(!proj && q.tipo) inf.push(["Ponto marcado na planta", [q.tipo, q.lugar, q.codigo].filter(Boolean).join(" · ")]);
-      inf.push(["Ocorrência", "OC " + c.x.n + ": " + (limpo(c.x.txt) || "sem texto")]);
+      if(f) inf.push(["Situação", m.r.extra === true ? "Peça extra, fora do projeto" : m.r.extra === false ? "Peça do projeto" : "A conferir: projeto ou extra"]); else inf.push(["Situação", m.r.oq === "nao" ? (jaFeita(m.r) ? "Já estava feita antes da equipe" : "Não foi feito: " + motivoTxt(m.r)) : m.r.oq === "canib" ? "Posição canibalizada: a peça saiu daqui para outro local" : m.r.oq === "visto" ? (feita ? "Dano visto" : "Dano visto, não trocado") : "Aviso do líder"]);
+      if(m.r.oq === "nao"){} else if(m.nega) inf.push(["Peça do projeto", "Não foi feita"]); else if(feita) inf.push(["Peça do projeto", "Está nas concluídas"]); if(!proj && q.tipo) inf.push(["Ponto marcado na planta", [q.tipo, q.lugar, q.codigo].filter(Boolean).join(" · ")]);
+      inf.push(["Ocorrência", "OC " + c.x.n + ": " + (limpo(c.x.txt) || "sem texto")]); complL(m.r, m.x).forEach(function(z){ inf.push(z); });
       if(m.r.oq === "feitoem") inf.push(m.par ? c === m.ori ? ["Feita em outro local", lugar(m.loc)] : [m.r.extra === true ? "Ponto marcado" : "Peça no projeto", lugar(m.ori)] : ["Feita em outro local", semAba(m, localTxt(m.r))]);
-      return { x: x, sec: f ? "servico" : "extra", tit: x && x.dados.legendaOriginal ? x.dados.legenda : loc ? "Local real da peça " + (m.r.extra === true ? "extra " : "") + "da OC " + m.ori.x.n + (m.r.extra !== true && pecaOc(m.ori).tipo ? " · " + pecaOc(m.ori).tipo : "") : titOc(m), tab: proj ? tabela([id]) : "", cods: proj ? [id] : loc && ido ? [ido] : [], onde: ondeOc(c, m), inf: inf }; };
+      return { x: x, sec: f ? "servico" : m.r.oq !== "nao" ? "extra" : jaFeita(m.r) ? "jafeitas" : k.naoRel.some(function(z){ return z.ocs.indexOf(m) >= 0; }) ? "naofeitas" : "pendencias", tit: x && x.dados.legendaOriginal ? x.dados.legenda : loc ? "Local real da peça " + (m.r.extra === true ? "extra " : "") + "da OC " + m.ori.x.n + (m.r.extra !== true && pecaOc(m.ori).tipo ? " · " + pecaOc(m.ori).tipo : "") : titOc(m), tab: proj ? tabela([id]) : "", cods: proj ? [id] : loc && ido ? [ido] : [], onde: ondeOc(c, m), inf: inf }; };
     var itens = function(){
       var r = l.map(function(x){ return x.oc ? itemOc(k.ocs.filter(function(y){ return y.id === x.f.peca; })[0], x.oc, x) : itemPeca(x); }), com = {}; l.forEach(function(x){ if(x.oc) com[x.oc.id] = 1; });
       feitos.concat(avisos).forEach(function(m){ if(!com[m.id]) r.push(itemOc(m.ori || m, m, null)); }); return r; };
@@ -1035,22 +1167,28 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
       r.push("Moldura verde: peça concluída", "Apagadas: outras peças perto do local"); if(usa(function(y){ return y.cods.length > 1; })) r.push('<span class="num">1</span> Peças da mesma foto, na ordem da tabela');
       if(usa(function(y){ return y.onde.some(function(w){ return w.marcas.some(function(m){ return m.t === "pino"; }); }); })) r.push(bola('<path transform="translate(0 11) scale(.85)" d="M0 0L-8.5 -15A13 13 0 1 1 8.5 -15Z" fill="#c2185b"/>') + "Ocorrência: serviço feito");
       if(usa(function(y){ return y.onde.some(function(w){ return w.marcas.some(function(m){ return m.t === "anel"; }); }); })) r.push(bola('<circle r="10" fill="#fff" stroke="#c2185b" stroke-width="3.5"/>') + "Ocorrência: ponto de origem, o serviço foi feito em outro local");
-      if(usa(function(y){ return y.onde.some(function(w){ return w.marcas.some(function(m){ return m.t === "ponto"; }); }); })) r.push(bola('<circle r="11" fill="#d81b60"/>') + (avisos.every(soDano) ? "Dano visto, não trocado" : "Ocorrência: aviso ou dano visto"));
+      if(usa(function(y){ return y.onde.some(function(w){ return w.marcas.some(function(m){ return m.t === "ponto"; }); }); })) r.push(bola('<circle r="11" fill="#d81b60"/>') + (g.naos.length ? "Ocorrência: aviso, dano visto ou peça não feita" : avisos.every(soDano) ? "Dano visto, não trocado" : "Ocorrência: aviso ou dano visto"));
       if(P.some(function(a){ return a.linhas.length || a.colunas.length; })) r.push("Letras e números soltos: referências impressas na planta");
       if(Object.keys(sev).length) r.push("Cor das letras = dano no projeto: " + Object.keys(sev).map(function(s){ return '<b style="color:' + sev[s] + '">' + h(s) + '</b>'; }).join(", "));
       return '<div class="leg"><h2>Símbolos da planta (os mesmos do aplicativo)</h2>' + r.map(function(x){ return '<div>' + x + '</div>'; }).join("") + '</div>'; };
     return prepararPlanta(k).then(function(r){
-      P = r; var I = itens(), S = I.filter(function(y){ return y.sec === "servico"; }), X = I.filter(function(y){ return y.sec === "extra"; }), tot = Object.keys(k.tipos).reduce(function(n, t){ return n + k.tipos[t].projeto; }, 0), feito = 0, nf = function(L){ var n = L.filter(function(y){ return y.x; }).length; return n ? " (" + plural(n, "foto", "fotos") + ")" : ""; };
-      partes.push('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + h(["Entrega", nomeObra(o), o.codigo].filter(Boolean).join(" · ")) + '</title><style>' + CSS_HTML + '</style></head><body><main><header><h1>' + h(nomeObra(o)) + '</h1><p>' + h([o.codigo, E.env.lider ? "Líder: " + E.env.lider : "", pr ? "Peças concluídas " + (pr.de === pr.ate ? "em " + pr.de : "de " + pr.de + " a " + pr.ate) : ""].filter(Boolean).join(" · ")) + '</p><p><b>' + k.nPecas + " de " + tot + ' peças concluídas</b></p>\n<table class="qtd"><thead><tr><th>Peça</th><th>Projeto</th><th>Concluídas</th></tr></thead><tbody>'
-        + Object.keys(k.tipos).sort().map(function(t){ return '<tr><td>' + h(t) + '</td><td>' + k.tipos[t].projeto + '</td><td>' + k.tipos[t].conc + '</td></tr>'; }).join("") + '</tbody></table>' + legenda(I) + '</header>\n');
+      P = r; var I = itens(), S = I.filter(function(y){ return y.sec === "servico"; }), X = I.filter(function(y){ return y.sec === "extra"; }), sec_ = function(n){ return I.filter(function(y){ return y.sec === n; }); }, tot = Object.keys(k.tipos).reduce(function(n, t){ return n + k.tipos[t].projeto; }, 0), feito = 0, nf = function(L){ var n = L.filter(function(y){ return y.x; }).length; return n ? " (" + plural(n, "foto", "fotos") + ")" : ""; };
+      partes.push('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + h(["Entrega", nomeObra(o), o.codigo].filter(Boolean).join(" · ")) + '</title><style>' + CSS_HTML + '</style></head><body><main><header><h1>' + h(nomeObra(o)) + '</h1><p>' + h([o.codigo, E.env.lider ? "Líder: " + E.env.lider : "", pr ? "Peças concluídas " + (pr.de === pr.ate ? "em " + pr.de : "de " + pr.de + " a " + pr.ate) : ""].filter(Boolean).join(" · ")) + '</p><p><b>' + k.nPecas + " de " + tot + ' peças concluídas</b></p>\n<table class="qtd"><thead><tr><th>Peça</th><th>Projeto</th><th>Concluídas</th>' + (jaT ? '<th>Já estavam feitas</th>' : "") + '</tr></thead><tbody>'
+        + Object.keys(k.tipos).sort().map(function(t){ return '<tr><td>' + h(t) + '</td><td>' + k.tipos[t].projeto + '</td><td>' + k.tipos[t].conc + '</td>' + (jaT ? '<td>' + (k.tipos[t].ja || "") + '</td>' : "") + '</tr>'; }).join("") + '</tbody></table>' + legenda(I) + '</header>\n');
       var bloco = function(L){ return L.reduce(function(ac, y){ return ac.then(function(){
         var ch = JSON.stringify(y.onde), mp = ch === ultima[0] ? Promise.resolve(ultima[1]) : y.onde.reduce(function(q, w){ return q.then(function(z){ return desenhar(P[w.a], w).then(function(s){ z.push(s); return z; }); }); }, Promise.resolve([]));
         return mp.then(function(m){ ultima = [ch, m]; return (y.x ? paraData(y.x.blob, /^image\//.test(y.x.blob.type) ? y.x.blob.type : "image/jpeg") : Promise.resolve("")).then(function(f){ feito++; partes.push(new Blob([artigo(y, feito, f, m)])); if(passo) passo(feito, I.length); }); }); }); }, Promise.resolve()); };
       if(S.length) partes.push('<section id="servico"><h2>Serviço feito' + nf(S) + '</h2>\n');
       return bloco(S).then(function(){ if(S.length) partes.push('</section>\n');
-        var lin = function(id){ var p = dadosPonto(id); return [p.tipo, p.estrutura, p.nivel, p.codigo].concat(qt ? [p.quantidade] : []); }, qt = k.semFim.concat(k.naoFeitas.map(function(q){ return q.id; })).some(function(id){ return dadosPonto(id).quantidade > 1; }), cb = ["Peça", "Estrutura", "Nível", "Código"].concat(qt ? ["Qtd."] : []);
+        var lin = function(id){ var p = dadosPonto(id); return [p.tipo, p.estrutura, p.nivel, p.codigo].concat(qt ? [p.quantidade] : []); }, qt = k.semFim.concat(k.naoRel.concat(k.jaRel).map(function(q){ return q.id; })).some(function(id){ return dadosPonto(id).quantidade > 1; }), cb = ["Peça", "Estrutura", "Nível", "Código"].concat(qt ? ["Qtd."] : []);
         if(k.semFim.length) partes.push(solta("Peças concluídas sem foto do DEPOIS" + (k.ditas.length === k.semFim.length ? ": o líder não registrou" : "") + " (" + somaIds(k.semFim) + ")", "semfoto", k.semFim.map(lin), cb));
-        if(k.naoFeitas.length) partes.push(solta("Peças do projeto não feitas (" + somaIds(k.naoFeitas.map(function(q){ return q.id; })) + ")", "naofeitas", k.naoFeitas.map(function(q){ return lin(q.id).concat([q.ocs.filter(function(c){ return c.r.destino === "entra"; }).map(function(c){ return "OC " + c.x.n + ": " + limpo(c.x.txt); }).join(" / ")]); }), cb.concat("Motivo")));
+        var linM = function(q){ var tx = q.ocs.filter(function(c){ return c.r.destino === "entra"; }).map(function(c){ return "OC " + c.x.n + ": " + limpo(c.x.txt); }).join(" / "); return lin(q.id).concat([[q.mot && !q.ja ? q.mot.charAt(0).toUpperCase() + q.mot.slice(1) : "", tx].filter(Boolean).join(" · ")]); }, pa = pendAuto(k);
+        var jaS = k.soltas.filter(function(c){ return jaFeita(c.r); });
+        /* tabela da seção e, logo abaixo, as fotos das ocorrências que explicam; o motivo não se repete nos avisos */
+        var comFotos = function(html, n){ var L = sec_(n), fim = "</section>\n"; if(!html && !L.length) return Promise.resolve(); if(!html) html = '<section id="' + n + '"><h2>Outras informações do líder</h2>' + fim; partes.push(html.slice(0, -fim.length)); return bloco(L).then(function(){ partes.push(fim); }); };
+        return comFotos(k.naoRel.length ? solta("Peças do projeto não feitas (" + somaIds(k.naoRel.map(function(q){ return q.id; })) + ")", "naofeitas", k.naoRel.map(linM), cb.concat("Motivo")) : "", "naofeitas").then(function(){
+          return comFotos(k.jaRel.length + jaS.length ? solta("Já estavam feitas antes da equipe (" + (somaIds(k.jaRel.map(function(q){ return q.id; })) + jaS.length) + ")", "jafeitas", k.jaRel.map(linM).concat(jaS.map(function(c){ return ["Sem peça ligada", "", "", ""].concat(qt ? [""] : [], ["OC " + c.x.n + ": " + limpo(c.x.txt)]); })), cb.concat("Registro")) : "", "jafeitas"); }).then(function(){
+          return comFotos(pa.length ? solta("Pendências", "pendencias", pa.map(function(q){ return [q.t, q.m.charAt(0).toUpperCase() + q.m.slice(1)]; }), ["O que falta", "Motivo"]) : "", "pendencias"); }); }).then(function(){
         if(X.length) partes.push('<section id="extra"><h2>Informação extra: ' + (avisos.every(soDano) ? "danos vistos pelo líder, não trocados" : "avisos do líder") + nf(X) + '</h2>\n');
         return bloco(X); }).then(function(){ if(X.length) partes.push('</section>\n'); partes.push('</main></body></html>\n'); return new Blob(partes, { type: "text/html" }); });
     });
@@ -1061,7 +1199,7 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
     var falta = "";
     return (E.html ? montarHtml(o, k, l, passoH) : Promise.reject(new Error("a planta não está neste aparelho"))).catch(function(e){ falta = e.message || String(e); registro("entrega teste: HTML não saiu: " + falta); return null; }).then(function(H){
     var monta = function(H){ return zipar((H ? [{ nome: nomeHtml(o), blob: H }] : []).concat([{ nome: "1_texto_para_o_prompt.txt", blob: tx(textoPrompt(o, k)) }, { nome: "2_lista_de_fotos.csv", blob: tx(listaCsv(d)) },
-      { nome: "3_lista_de_fotos.json", blob: tx(JSON.stringify({ obra: nomeObra(o), codigo: o.codigo || "", total: d.length, semDepois: k.semFim.map(dadosPonto), naoFeitas: k.naoFeitas.map(function(q){ return dadosPonto(q.id); }), fotos: d }, null, 1)) }], l.map(function(x){ return { nome: "Fotos/" + x.dados.arquivo, blob: x.blob }; })), passo); };
+      { nome: "3_lista_de_fotos.json", blob: tx(JSON.stringify({ obra: nomeObra(o), codigo: o.codigo || "", total: d.length, semDepois: k.semFim.map(dadosPonto), naoFeitas: k.naoRel.map(function(q){ var p = dadosPonto(q.id); if(q.mot) p.motivo = q.mot; return p; }), jaEstavamFeitas: k.jaRel.length ? k.jaRel.map(function(q){ return dadosPonto(q.id); }) : undefined, fotos: d }, null, 1)) }], l.map(function(x){ return { nome: "Fotos/" + x.dados.arquivo, blob: x.blob }; })), passo); };
     return !H ? monta(null) : monta(H).catch(function(e){ falta = e.message || String(e); registro("entrega teste: pacote com HTML falhou: " + falta); return monta(null); });
     }).then(function(z){ z.semHtml = falta; return z; });
   }
@@ -1082,22 +1220,23 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
       else { aviso("✓ Pacote baixado (" + mb(b.size) + " MB). O HTML está dentro dele.", "ok"); avisoSome(6000); }
     }).catch(function(e){ aviso("<b>Não consegui montar o pacote.</b> " + h(e.message || e), "erro", [{ txt: "OK", fn: function(){ aviso(null); } }]); }).then(function(){ ocupar(false); });
   }
-  /* 22/12 (Gustavo): ocorrência revisada não é o mesmo que serviço no relatório */
+  /* 22/12: ocorrência revisada não é o mesmo que serviço no relatório */
   function contaOcs(k){ var g = separar(k), p = k.ocs.filter(function(c){ return c.par; }).length;
-    return { n: k.nRev, serv: g.extras.length + g.duvida.length + g.feitos.length, avisos: g.canib.length + g.avisos.length, fora: g.fora.length, pares: p }; }
+    return { n: k.nRev, serv: g.extras.length + g.duvida.length + g.feitos.length + g.mais.filter(function(q){ return /outro serviço/.test(q.t); }).length, naos: g.naos.length, avisos: g.canib.length + g.avisos.length, fora: g.fora.length, pares: p }; }
   function linhaOcs(k){ if(!k.ocs.length) return ""; var x = contaOcs(k);
-    return '<div class="en-conta"><b>' + plural(x.n, "ocorrência revisada", "ocorrências revisadas") + '</b><span>→ ' + plural(x.serv, "serviço", "serviços") + ' · ' + plural(x.avisos, "aviso", "avisos") + ' · ' + x.fora + ' fora do relatório</span>' + (x.pares ? '<small>' + (x.pares === 1 ? "1 par de ocorrências conta como um registro só." : x.pares + " pares de ocorrências contam como um registro cada.") + '</small>' : "") + '</div>'; }
+    return '<div class="en-conta"><b>' + plural(x.n, "ocorrência revisada", "ocorrências revisadas") + '</b><span>→ ' + plural(x.serv, "serviço", "serviços") + ' · ' + plural(x.avisos, "aviso", "avisos") + (x.naos ? ' · ' + plural(x.naos, "não feita", "não feitas") : "") + ' · ' + x.fora + ' fora do relatório</span>' + (x.pares ? '<small>' + (x.pares === 1 ? "1 par de ocorrências conta como um registro só." : x.pares + " pares de ocorrências contam como um registro cada.") + '</small>' : "") + '</div>'; }
   function jaConta(c){ return c.r.extra === false && !!c.ori.feita; }
-  function pendTxt(k){ var p = k.s.pend; return p.tipo === "sem" ? "Sem pendências" : p.tipo === "ha" ? (String(p.txt || "").trim() || "Há, mas não descritas") : "Não informado"; }
+  function nCls(l, g, cls){ return l.reduce(function(n, c){ return n + qtdC(c); }, 0) + g.mais.filter(function(q){ return q.cls === cls; }).reduce(function(n, q){ return n + q.n; }, 0); }
+  function pendTxt(k){ var p = k.s.pend, a = pendLinhas(k); if(a.length) return a.concat(p.tipo === "ha" ? String(p.txt || "").trim() || "Outras pendências, não descritas" : []).join("\n"); return p.tipo === "sem" ? "Sem pendências" : p.tipo === "ha" ? (String(p.txt || "").trim() || "Há, mas não descritas") : "Não informado"; }
   function separar(k){
     var l = k.ocs.filter(function(c){ return c.revisada && !c.junto; }), en = l.filter(function(c){ return c.r.destino === "entra"; }), f = function(t){ return en.filter(t); };
     return { extras: f(function(c){ return ehFeito(c.r) && c.r.extra === true; }), duvida: f(function(c){ return ehFeito(c.r) && c.r.extra === "?"; }), feitos: f(function(c){ return ehFeito(c.r) && !c.r.extra; }), canib: f(function(c){ return c.r.oq === "canib"; }),
-             avisos: f(function(c){ return c.r.oq === "visto" || c.r.oq === "outro"; }), fora: l.filter(function(c){ return c.r.destino === "fora"; }), sem: k.ocs.filter(function(c){ return !c.revisada && !c.junto && ((E.final && E.final.respostas && E.final.respostas.oc) || {})[c.id]; }) };
+             avisos: f(function(c){ return c.r.oq === "visto" || c.r.oq === "outro"; }), naos: f(function(c){ return c.r.oq === "nao"; }), duv2: f(function(c){ return c.r.extra !== "?" && mais(c).some(function(q){ return q.cls === "?"; }); }), mais: en.reduce(function(r, c){ return r.concat(mais(c)); }, []), fora: l.filter(function(c){ return c.r.destino === "fora"; }), sem: k.ocs.filter(function(c){ return !c.revisada && !c.junto && ((E.final && E.final.respostas && E.final.respostas.oc) || {})[c.id]; }) };
   }
   function tabelaQtd(k){
-    var tem = Object.keys(k.tipos).some(function(t){ return k.tipos[t].projeto > k.tipos[t].conc; });
-    return '<table><tr><th>Peça</th><th>Na planta</th><th>Concluídas</th>' + (tem ? "<th>Faltam</th>" : "") + '</tr>' + Object.keys(k.tipos).sort().map(function(t){ var x = k.tipos[t];
-      return "<tr><td>" + h(t) + "</td><td>" + x.projeto + "</td><td>" + x.conc + "</td>" + (tem ? "<td>" + (x.projeto > x.conc ? x.projeto - x.conc : "") + "</td>" : "") + "</tr>"; }).join("") + '</table>';
+    var tem = Object.keys(k.tipos).some(function(t){ return k.tipos[t].projeto > k.tipos[t].conc + (k.tipos[t].ja || 0); }), ja = Object.keys(k.tipos).some(function(t){ return k.tipos[t].ja; });
+    return '<table><tr><th>Peça</th><th>Na planta</th><th>Concluídas</th>' + (ja ? "<th>Já feitas</th>" : "") + (tem ? "<th>Faltam</th>" : "") + '</tr>' + Object.keys(k.tipos).sort().map(function(t){ var x = k.tipos[t], fa = x.projeto - x.conc - (x.ja || 0);
+      return "<tr><td>" + h(t) + "</td><td>" + x.projeto + "</td><td>" + x.conc + "</td>" + (ja ? "<td>" + (x.ja || "") + "</td>" : "") + (tem ? "<td>" + (fa > 0 ? fa : "") + "</td>" : "") + "</tr>"; }).join("") + '</table>';
   }
   function listaOc(l, comTipo){ return l.length ? l.map(function(c){ var car = c.r.oq === "feitoem" && localTxt(c.r) && !c.junto;
       return '<div class="en-reg' + (car ? " en-reg-par" : "") + '"><div><b>' + h(nomeOc(c)) + '</b> <span class="en-sub">' + h([c.x.dia ? dia(c.x.dia) : "", comTipo ? (c.junto ? "Mesmo serviço da OC " + c.junto.x.n : destinoTxt(c.r)) : "", car ? "" : c.x.pecaRot || (c.x.peca ? rotPeca(c.x.peca) : "")].filter(Boolean).join(" · ")) + '</span>'
@@ -1109,7 +1248,7 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
     return linhaOcs(k) + parte("Quantidades", tabelaQtd(k) + '<p>' + (E.fotos ? (k.conc.length - k.semFim.length) + " de " + k.conc.length + " pontos com foto do DEPOIS" : "Fotos não conferidas neste aparelho") + (pr ? '<br>Concluídas de ' + pr.de + ' a ' + pr.ate : "") + '</p>',
         "Projeto e remanejamento juntos. As extras não estão somadas aqui, nem itens do Anexo B que não são peça na planta (calços, chumbadores).")
       + parte("Comentários especiais", '<p>' + (h(String(k.s.coment || "").trim()).replace(/\n/g, "<br>") || "Não informado") + '</p>')
-      + parte("Peças extras feitas", listaOc(g.extras), "Fora do projeto.") + parte("Outros serviços feitos", listaOc(g.feitos), "Peça do projeto, no local ou em outro local.")
+      + (listaMot(k) ? parte("Peças não feitas", listaMot(k)) : "") + parte("Peças extras feitas", listaOc(g.extras.filter(function(c){ return !c.lote; })) + k.lotes.filter(function(L){ return L.cs.length; }).map(function(L){ return cartaoLoteAdm(k, L); }).join(""), "Fora do projeto.") + parte("Outros serviços feitos", listaOc(g.feitos), "Peça do projeto, no local ou em outro local.")
       + (g.duvida.length ? parte("Projeto ou extra: falta classificar", listaOc(g.duvida)) : "")
       + parte("Posições canibalizadas", listaOc(g.canib), "Aviso: a peça saiu daqui para outro local. Não conta como serviço.") + parte("Outros avisos", listaOc(g.avisos))
       + parte("Pendências", '<p>' + h(pendTxt(k)).replace(/\n/g, "<br>") + '</p>');
@@ -1128,7 +1267,7 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
     if(!s.finalizada) return aguardando();
     var A = admDe(s), F = E.final || { finalizada: s.finalizada }, vs = versao(F, A), v0 = vista(o), pd = pedidos(s); if(!v0 || v0 < vs){ E.desde = v0 || vs; gravar("entrega-vista:" + o.id, vs); }
     g = separar(k); x = contaOcs(k); l = E.fotos ? listaFotos(k) : null; E.lista = l; E.linhas = l ? linhasFotos(l) : []; E.ocsTela = null; var nt = fotosTiradas().length + fotosNegadas(k).length;
-    var sub = [g.duvida.length ? plural(g.duvida.length, "para classificar", "para classificar") : pd.length ? "Em correção" : "Dados conferidos", l ? plural(l.length, "foto", "fotos") : "Baixar neste aparelho", x.serv + x.avisos ? plural(x.serv, "serviço", "serviços") + (x.avisos ? " · " + plural(x.avisos, "aviso", "avisos") : "") : "Nenhuma", [g.sem.length ? g.sem.length + " sem resposta" : "", g.fora.length ? plural(g.fora.length, "ocorrência", "ocorrências") : "", nt ? plural(nt, "foto", "fotos") : ""].filter(Boolean).join(" · ") || "Nada", s.pend.tipo === "ha" ? "Há pendências" : "Recados e pendências"];
+    var sub = [g.duvida.length + g.duv2.length ? plural(g.duvida.length + g.duv2.length, "para classificar", "para classificar") : pd.length ? "Em correção" : "Dados conferidos", l ? plural(l.length, "foto", "fotos") : "Baixar neste aparelho", x.serv + x.avisos ? plural(x.serv, "serviço", "serviços") + (x.avisos ? " · " + plural(x.avisos, "aviso", "avisos") : "") : "Nenhuma", [g.sem.length ? g.sem.length + " sem resposta" : "", g.fora.length ? plural(g.fora.length, "ocorrência", "ocorrências") : "", nt ? plural(nt, "foto", "fotos") : ""].filter(Boolean).join(" · ") || "Nada", s.pend.tipo === "ha" || pendLinhas(k).length ? "Há pendências" : "Recados e pendências"];
     return '<div class="en-etapas en-cinco"><nav aria-label="Partes da entrega">' + ["Resumo", "Fotos", "Ocorrências", "Fora do relatório", "Observações"].map(function(t, j){
         return '<button type="button" data-sec="' + j + '" class="' + (j === E.sec ? "on" : "") + '"' + (j === E.sec ? ' aria-current="page"' : "") + '><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICO[j] + '"/></svg><span><b>' + t + '</b><small>' + h(sub[j]) + '</small></span></button>'; }).join("")
       + '</nav><article>' + (envioNovo() ? '<div class="en-falta">Chegou outro envio da planta depois da finalização. ' + (mexeu(s) ? "O texto já usa os dados desse envio." : "O texto continua o que o líder finalizou.") + '</div>' : "")
@@ -1138,32 +1277,38 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
   }
   function aguardando(){ return '<article class="en-folha"><h2>Aguardando envio do líder</h2><p>A entrega aparece aqui assim que o líder finalizar a obra.</p><div class="en-trilha"><div><i>1</i><b>Líder</b><span>Finaliza e envia a obra</span></div><div><i>2</i><b>Entrega recebida</b><span>A obra aparece como Nova</span></div><div><i>3</i><b>Relatório</b><span>O ADM acessa o material</span></div></div><div class="en-info">Nenhuma ação necessária agora.' + (E.env && E.env.confirmadoEm ? ' Último envio da planta: ' + h(quando(E.env.confirmadoEm)) + '.' : "") + '</div></article>'; }
   function admResumo(k, g, x, l){
-    var s = k.s, pr = periodo(k), A = admDe(s), feito = A.feito, d = g.duvida[0], pd = pedidos(s).length, tv = d || pd ? "" : travado(E.obra, k), vl = velho(E.final || { finalizada: s.finalizada }, A), ult = A.hist.filter(muda).sort(function(a, b){ return a.em < b.em ? 1 : -1; })[0];
-    return '<div class="en-linha en-entre"><h2>' + (d ? "Falta classificar" : pd ? "Em correção" : tv ? "Falta resolver" : vl ? "Relatório feito · versão anterior" : feito ? "Relatório feito" : "Pronta para o relatório") + '</h2>' + (d ? '<span class="en-selo ambar">' + plural(g.duvida.length, "restante", "restantes") + '</span>' : pd ? '<span class="en-selo ambar">' + plural(pd, "pedido", "pedidos") + '</span>' : tv ? "" : vl ? selo("Versão anterior", true) : selo(feito ? "✓ Concluído" : "✓ Pronta para o prompt")) + '</div>'
-      + (tv ? '<div class="en-falta">' + h(tv) + '</div>' : "") + (d ? classificar(d, g.duvida.length) : "")
+    var s = k.s, pr = periodo(k), A = admDe(s), feito = A.feito, dv = g.duvida.concat(g.duv2), d = dv[0], pd = pedidos(s).length, tv = d || pd ? "" : travado(E.obra, k), vl = velho(E.final || { finalizada: s.finalizada }, A), ult = A.hist.filter(muda).sort(function(a, b){ return a.em < b.em ? 1 : -1; })[0];
+    return '<div class="en-linha en-entre"><h2>' + (d ? "Falta classificar" : pd ? "Em correção" : tv ? "Falta resolver" : vl ? "Relatório feito · versão anterior" : feito ? "Relatório feito" : "Pronta para o relatório") + '</h2>' + (d ? '<span class="en-selo ambar">' + plural(dv.length, "restante", "restantes") + '</span>' : pd ? '<span class="en-selo ambar">' + plural(pd, "pedido", "pedidos") + '</span>' : tv ? "" : vl ? selo("Versão anterior", true) : selo(feito ? "✓ Concluído" : "✓ Pronta para o prompt")) + '</div>'
+      + (tv ? '<div class="en-falta">' + h(tv) + '</div>' : "") + (d ? classificar(d, dv.length) : "")
       + (k.semFim && k.semFim.length ? '<div class="en-falta"><b>' + qtdIds(k.semFim) + ' sem foto do DEPOIS' + (k.ditas.length === k.semFim.length ? ' · o líder não registrou' : '') + '</b><br>' + h(k.semFim.slice(0, 6).map(rotPeca).join("; ")) + (k.semFim.length > 6 ? " e mais " + (k.semFim.length - 6) : "") + '</div>' : "")
-      + k.naoFeitas.map(function(q){ var c = q.ocs[0]; var nf = E.fotos ? fotosDe(q.id).length : 0; return '<div class="en-falta en-linha en-entre"><span><b>Não foi feita · ' + h(rotQ(q.id)) + '</b><br>Está marcada na planta, mas saiu das concluídas. ' + h("OC " + c.x.n + ": " + (limpo(c.x.txt) || "sem texto")) + (nf ? '<br>' + btFotos(q.id, nf) : "") + '</span><button type="button" class="en-link" data-feita="' + h(q.id) + '">Contar como feita</button></div>'; }).join("")
+      + k.naoFeitas.map(function(q){ var c = q.ocs[0], w = k.jaRel.concat(k.naoRel).filter(function(z){ return z.id === q.id; })[0] || {}; var nf = E.fotos ? fotosDe(q.id).length : 0; return '<div class="en-falta en-linha en-entre"><span><b>' + (w.ja ? "Já estava feita · " : "Não foi feita · ") + h(rotQ(q.id)) + '</b><br>Está marcada na planta, mas saiu das concluídas. ' + (w.mot && !w.ja ? 'Motivo: ' + h(w.mot) + '. ' : "") + h("OC " + c.x.n + ": " + (limpo(c.x.txt) || "sem texto")) + (nf ? '<br>' + btFotos(q.id, nf) : "") + '</span><button type="button" class="en-link" data-feita="' + h(q.id) + '">Contar como feita</button></div>'; }).join("")
+      + listaMot(k, true)
       + (E.volta.length ? '<div class="en-info">' + plural(E.volta.length, "foto retirada voltou", "fotos retiradas voltaram") + ' ao relatório, porque virou a única do item.</div>' : "")
       + '<div class="en-meta"><div><span>Envio do líder</span><b>' + h(s.finalizada.por + " · " + quando(s.finalizada.em)) + '</b></div><div><span>Líder da obra</span><b>' + h(E.env.lider || "Não informado") + '</b></div><div><span>Execução</span><b>' + (pr ? pr.de + (pr.de === pr.ate ? "" : " a " + pr.ate) : "Não informado") + '</b></div></div>'
       + (ult || E.dif.length ? '<div class="en-info en-linha en-entre"><span><b>' + (ult && !(E.dif.length && s.finalizada.em >= ult.em) ? "Atualizada · " + h(ult.rot || ult.item) + '</b><br>' + h(ult.para + " · " + ult.por + " · " + quando(ult.em)) : "O líder finalizou de novo</b><br>" + plural(E.dif.length, "mudança", "mudanças") + " · " + h(quando(s.finalizada.em))) + '</span><button type="button" class="en-link" data-mudou="1">Só o que mudou</button></div>' : "")
       + '<div class="en-nums">' + [[k.conc.length, "pontos concluídos"], [k.nPecas, "peças concluídas"], [l ? l.length : "—", l ? "fotos no relatório" : "fotos por baixar"], [x.serv, x.serv === 1 ? "serviço por ocorrência" : "serviços por ocorrência"], [x.avisos, x.avisos === 1 ? "aviso" : "avisos"]].map(function(n){ return '<div><strong>' + n[0] + '</strong><span>' + n[1] + '</span></div>'; }).join("") + '</div>'
-      + '<p><b class="en-ok">✓ Conferido pelo líder</b><br><span class="en-sub">' + (E.fotos ? (k.conc.length - k.semFim.length) + " de " + k.conc.length + " pontos com DEPOIS · " : "") + plural(x.n, "ocorrência revisada", "ocorrências revisadas") + " · " + h(s.pend.tipo === "sem" ? "sem pendências" : s.pend.tipo === "ha" ? "há pendências" : "pendências não informadas") + '</span></p>'
+      + '<p><b class="en-ok">✓ Conferido pelo líder</b><br><span class="en-sub">' + (E.fotos ? (k.conc.length - k.semFim.length) + " de " + k.conc.length + " pontos com DEPOIS · " : "") + plural(x.n, "ocorrência revisada", "ocorrências revisadas") + " · " + h(s.pend.tipo === "sem" && !pendLinhas(k).length ? "sem pendências" : s.pend.tipo === "ha" || pendLinhas(k).length ? "há pendências" : "pendências não informadas") + '</span></p>'
       + '<h3>Quantidades por tipo</h3>' + tabelaQtd(k) + '<p class="en-sub">Um ponto da planta pode reunir várias peças. Projeto e remanejamento juntos. Extras não somam aqui, nem calços e chumbadores que não são peça na planta.</p>'
       + (feito ? '<div class="' + (vl ? "en-info" : "en-tudo") + ' en-linha en-entre"><span>✓ Relatório feito · ' + h(feito.por + " · " + quando(feito.em)) + '</span><button type="button" class="en-link" id="en-reabrir">Desfazer para todos</button></div>' : "")
       + (d || pd || (feito && !vl) ? "" : '<div class="en-pe"><button type="button" class="en-bt sec" id="en-feito">' + (vl ? "Marcar nova versão como feita" : "Marcar relatório como feito") + '</button></div>');
   }
+  /* peças que não foram feitas, com o motivo que o líder deu. sem = só as que não têm cartão próprio (não estavam marcadas na planta) */
+  function listaMot(k, sem){ var bl = function(l, tit){ l = l.filter(function(q){ return !sem || !q.marc; }); if(!l.length) return ""; var g = {}, o = []; l.forEach(function(q){ var c = q.ocs[0], x = q.mot + (c ? "|" + c.id : ""); if(!g[x]) o.push(g[x] = { m: q.mot, ocs: q.ocs, ids: [] }); g[x].ids.push(q.id); });
+      return '<details class="en-grp"' + (l.length < 9 ? " open" : "") + '><summary>' + tit + ' <span class="en-ct">' + somaIds(l.map(function(q){ return q.id; })) + '</span></summary>' + o.map(function(z){ return '<p class="en-mot-l"><b>' + h(z.m ? z.m.charAt(0).toUpperCase() + z.m.slice(1) : "Motivo no texto") + '</b><br>' + z.ids.map(function(id){ return h(rotQ(id)); }).join("<br>") + z.ocs.map(function(c){ return '<br><span class="en-sub">OC ' + h(c.x.n + ": " + (limpo(c.x.txt) || "sem texto")) + '</span>'; }).join("") + '</p>'; }).join("") + '</details>'; };
+    return bl(k.naoRel, "Peças não feitas e o motivo") + bl(k.jaRel, "Já estavam feitas antes da equipe"); }
   /* uma por vez; o toque grava e abre a próxima */
   function classificar(d, n){
-    return '<div class="en-painel"><div class="en-linha en-entre"><b class="en-rosa">' + h(nomeOc(d) + " · " + ondeTxt(d)) + '</b><span class="en-selo ambar">O líder marcou “Não sei”</span></div><p>' + h(d.x.txt || "") + '</p>'
+    var pt = d.r.extra === "?" ? "extra" : d.r.qx === "?" ? "qx" : "s2", per = pt === "extra" ? "Essa peça é do projeto?" : pt === "qx" ? "A quantidade a mais (" + (d.r.qt - baseQ(d.x, d.r)) + ") é do projeto?" : "O outro serviço (" + nomeP(d.r.s2) + ") é do projeto?", ce = complTxt(d.r, d.x);
+    return '<div class="en-painel"><div class="en-linha en-entre"><b class="en-rosa">' + h(nomeOc(d) + " · " + ondeTxt(d)) + '</b><span class="en-selo ambar">O líder marcou “Não sei”</span></div><p>' + h(d.x.txt || "") + '</p>' + (ce ? '<p class="en-sub">' + h(ce) + '</p>' : "")
       + (!E.fotos ? semFotos() : localTxt(d.r) ? vinculo(d) : '<div class="en-evid">' + fotosOc(d) + '<div class="en-onde-m"><div class="en-mapa" data-mapa="oc" data-id="' + h(d.id) + '"></div></div></div>')
-      + '<h3>Essa peça é do projeto?</h3><div class="en-oq en-dois2"><button type="button" data-adm-x="0" data-id="' + h(d.id) + '"><b>Do projeto</b><small>mesmo que tenha mudado de lugar</small></button><button type="button" data-adm-x="1" data-id="' + h(d.id) + '"><b>Extra</b><small>fora do projeto</small></button></div><p class="en-sub">' + (n > 1 ? "O toque grava a resposta e abre a próxima." : "O toque grava a resposta. É a última.") + '</p></div>';
+      + '<h3>' + h(per) + '</h3><div class="en-oq en-dois2"><button type="button" data-adm-x="0" data-parte="' + pt + '" data-id="' + h(d.id) + '"><b>Do projeto</b><small>mesmo que tenha mudado de lugar</small></button><button type="button" data-adm-x="1" data-parte="' + pt + '" data-id="' + h(d.id) + '"><b>Extra</b><small>fora do projeto</small></button></div><p class="en-sub">' + (n > 1 ? "O toque grava a resposta e abre a próxima." : "O toque grava a resposta. É a última.") + '</p></div>';
   }
   function semFotos(){ return '<div class="en-envio"><h3>Fotos ainda não baixadas neste aparelho</h3><p>Baixe uma vez para ver as fotos aqui e montar o pacote.</p><button type="button" class="en-bt" id="en-buscar">Baixar fotos' + (E.plano && E.plano.bytes ? " (" + mb(E.plano.bytes) + " MB)" : "") + '</button></div>'; }
   /* lista: uma linha por foto em grupo, por ponto e por serviço de ocorrência; carrega mais ao rolar */
   function localP(p){ return [p.tipo || "Peça", p.estrutura ? "Estrutura " + p.estrutura : "", p.nivel ? "Nível " + p.nivel : ""].filter(Boolean).join(" · "); }
   function subP(p){ return [p.codigo, p.area && nomesAreas().length > 1 ? "Aba " + p.area : ""].filter(Boolean).join(" · "); }
-  function exigeFoto(c){ return ehFeito(c.r) && c.r.destino === "entra" && (c.r.extra === true || c.r.extra === "?"); }
-  function rotTipo(c){ return !ehFeito(c.r) ? (c.r.oq === "canib" ? "Posição canibalizada" : "Aviso") : (c.r.oq === "feitoem" ? "Feita em outro local" : c.r.extra === true ? "Peça extra" : c.r.extra === "?" ? "Falta classificar" : "Peça do projeto") + (c.r.oq === "feitoem" && c.r.extra === true ? " · extra" : ""); }
+  function exigeFoto(c){ return ehFeito(c.r) && c.r.destino === "entra" && (c.r.extra === true || c.r.extra === "?" || c.r.qx === true || c.r.qx === "?" || s2SemFoto(c.r, 0)); }
+  function rotTipo(c){ return !ehFeito(c.r) ? (c.r.oq === "canib" ? "Posição canibalizada" : c.r.oq === "nao" ? (jaFeita(c.r) ? "Já estava feita" : "Não foi feito") : "Aviso") : (c.r.oq === "feitoem" ? "Feita em outro local" : c.r.extra === true ? "Peça extra" : c.r.extra === "?" ? "Falta classificar" : "Peça do projeto") + (c.r.oq === "feitoem" && c.r.extra === true ? " · extra" : ""); }
   /* peça a que a ocorrência está ligada: tipo, lugar e código */
   function pecaOc(c){ var id = c.x.peca, p = E.pecas[id], l; if(p){ p = dadosPonto(id); return { tipo: p.tipo || "", lugar: [p.estrutura ? "Estrutura " + p.estrutura : "", p.nivel ? "Nível " + p.nivel : ""].filter(Boolean).join(" · "), codigo: p.codigo }; }
     l = String(c.x.pecaRot || "").replace(/^[A-Z0-9]{1,6} — /, "").split(" · ").filter(function(x){ return x && !/^aba /i.test(x); }); return { tipo: l[0] || "", lugar: l.slice(1).join(" · "), codigo: "" }; }
@@ -1202,17 +1347,19 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
     ligarItens(cx); var b = $e("en-mais"); if(b) b.onclick = function(){ E.mostra += 20; grade(); };
   }
   function fotosOc(c){ return c.fotos.length ? '<div class="en-minis">' + c.fotos.map(function(f){ return mini(f, etapaFoto(f) || "Foto", "OC " + c.x.n + " · " + (c.x.txt || "")); }).join("") + '</div>' : '<p class="en-sub">' + (E.fotos ? "Sem foto." : "Fotos ainda não baixadas.") + '</p>'; }
-  function tipoOc(c){ return c.r.oq === "canib" ? "Canibalizadas" : !ehFeito(c.r) ? "Avisos" : c.r.oq === "feitoem" ? "Outro local" : c.r.extra === true ? "Extras" : c.r.extra === "?" ? "A classificar" : "No projeto"; }
+  function tipoOc(c){ return c.r.oq === "canib" ? "Canibalizadas" : c.r.oq === "nao" ? "Não feitas" : !ehFeito(c.r) ? "Avisos" : c.r.oq === "feitoem" ? "Outro local" : c.r.extra === true ? "Extras" : c.r.extra === "?" ? "A classificar" : "No projeto"; }
   function admOcs(k, g, x){
-    var l = g.extras.concat(g.duvida, g.feitos, g.canib, g.avisos), nomes = ["Extras", "Outro local", "No projeto", "A classificar", "Canibalizadas", "Avisos"].filter(function(n){ return l.some(function(c){ return tipoOc(c) === n; }); });
+    var l = g.extras.concat(g.duvida, g.feitos, g.naos, g.canib, g.avisos), nomes = ["Extras", "Outro local", "No projeto", "A classificar", "Não feitas", "Canibalizadas", "Avisos"].filter(function(n){ return l.some(function(c){ return tipoOc(c) === n; }); });
     if(!l.length) return '<h2>Nenhuma ocorrência no relatório</h2><p class="en-sub">As quantidades e as fotos estão no Resumo e em Fotos.</p>';
     if(nomes.indexOf(E.ocF) < 0) E.ocF = "";
     return '<h2>Ocorrências justificadas</h2><p class="en-sub">' + plural(x.serv, "serviço", "serviços") + (x.avisos ? " · " + plural(x.avisos, "aviso", "avisos") : "") + (x.pares ? ". Um par de ocorrências conta como um serviço só." : "") + '</p><div class="en-filtros">' + [""].concat(nomes).map(function(n){ return '<button type="button" data-ocf="' + n + '" class="' + (E.ocF === n ? "on" : "") + '">' + (n || "Todas") + '</button>'; }).join("") + '</div>'
-      + (E.ocsTela = nomes.filter(function(n){ return !E.ocF || n === E.ocF; }).reduce(function(r, n){ return r.concat(l.filter(function(c){ return tipoOc(c) === n; })); }, [])).map(cartaoOc).join("");
+      + (E.ocsTela = nomes.filter(function(n){ return !E.ocF || n === E.ocF; }).reduce(function(r, n){ return r.concat(l.filter(function(c){ return tipoOc(c) === n; })); }, [])).map(function(c, i, a){ if(!c.lote) return cartaoOc(c); if(a.filter(function(q){ return q.lote === c.lote; })[0] !== c) return ""; return cartaoLoteAdm(k, c.lote); }).join("");
   }
+  function cartaoLoteAdm(k, L){ var cs = L.cs.filter(function(c){ return c.r.destino === "entra"; });
+    return '<div class="en-just"><h3>' + h(cs.length + " de " + L.ids.length + " · " + L.nome) + '</h3><p class="en-sub en-oc-n">' + h([cs[0] && cs[0].r.extra === true ? "Extras, fora do projeto" : "Do projeto", L.esp, "OC " + virgulas(cs.map(function(c){ return c.x.n; }))].filter(Boolean).join(" · ")) + '</p>' + (L.faltam && L.m ? '<p class="en-sub">' + L.faltam + ' sem registro: ' + h(motivoTxt(L.m)) + '</p>' : "") + '<button type="button" class="en-bt sec" data-lote-ver="' + h(L.k) + '">Ver ' + plural(cs.length, "foto", "fotos") + '</button></div>'; }
   function cartaoOc(c){ var lugar = localTxt(c.r) && c.r.oq === "feitoem", nm = nomeOc(c);
     return '<div class="en-just"><h3><button type="button" class="en-cod" data-item="' + h(nm) + '">' + h(titOc(c)) + ' ›</button>' + (emCorrecao(nm) ? CORR : "") + '</h3><p class="en-sub en-oc-n">' + h(subOc(c)) + '</p>'
-      + (c.par ? [c.ori, c.loc] : [c]).map(function(y){ return '<p class="en-sub">' + (c.par ? "OC " + h(y.x.n) + " · " : "Líder · ") + h(String(y.x.txt || "").trim() || "sem texto") + '</p>'; }).join("")
+      + (c.par ? [c.ori, c.loc] : [c]).map(function(y){ return '<p class="en-sub">' + (c.par ? "OC " + h(y.x.n) + " · " : "Líder · ") + h(String(y.x.txt || "").trim() || "sem texto") + '</p>'; }).join("") + (c.r.oq === "nao" ? '<p><b>Motivo:</b> ' + h(motivoTxt(c.r)) + '</p>' : complTxt(c.r, c.x) ? '<p>' + complL(c.r, c.x).map(function(q){ return '<b>' + h(q[0]) + ':</b> ' + h(q[1]); }).join("<br>") + '</p>' : "")
       + (lugar ? vinculo(c) + (c.par && jaConta(c) ? '<p class="en-sub">A peça já está nas quantidades. Não soma de novo.</p>' : "") : fotosOc(c)) + (c.r.destino === "fora" ? '<button type="button" class="en-bt sec" data-inclui="' + h(c.id) + '">Incluir ocorrência</button>' : "") + '</div>'; }
   /* fotos da ficha de peça não feita: ficam fora do pacote, mas à vista de quem decide */
   function fotosNegadas(k){ var v = {}, l = []; if(E.fotos) k.naoFeitas.forEach(function(q){ fotosDe(q.id).forEach(function(f){ if(!v[f.nome] && !pecasF(f).some(function(z){ return k.conc.indexOf(z) >= 0; })){ v[f.nome] = 1; l.push({ f: f, id: q.id }); } }); }); return l; }
@@ -1275,7 +1422,7 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
     var rotF = function(z){ return ladoF(z) + (y.k === "peca" && y.f.indexOf(z) < 0 ? " · " + y.gs.filter(function(g){ return g.f.indexOf(z) >= 0; })[0].tit : "") + (oc && oc.par ? " · OC " + z.dados.ocorrencia.numero : ""); };
     var m = janela(y.tit, function(){ return '<div class="en-ver' + (lado ? lado < 0 ? " en-volta" : " en-vai" : "") + '"><div class="en-ver-f" id="en-ver-f">' + (l.length ? "" : '<div class="en-vazia">' + (E.fotos ? "Sem foto." : "Fotos ainda não baixadas neste aparelho.") + '</div>') + '</div><div class="en-ver-l">'
       + (y.k === "grupo" ? mapasGrupo(y) + '<ol class="en-ps">' + y.ps.map(function(q, j){ return '<li><button type="button" data-hot="' + (j + 1) + '"><i>' + (j + 1) + '</i><span><b>' + h(localP(q.p)) + '</b><small>' + h(subP(q.p) + (q.p.quantidade > 1 ? " · " + q.p.quantidade + " peças" : "")) + '</small></span></button></li>'; }).join("") + '</ol>'
-        : oc ? mapasOc(oc) + (localTxt(oc.r) ? "" : '<p class="en-cod-l">' + h(subOc(oc)) + '</p>') + (oc.par ? [oc.ori, oc.loc] : [oc]).map(function(q){ return '<p class="en-dito"><b>OC ' + h(q.x.n) + '</b> · ' + h(String(q.x.txt || "").trim() || "sem texto") + '</p>'; }).join("")
+        : oc ? mapasOc(oc) + (localTxt(oc.r) ? "" : '<p class="en-cod-l">' + h(subOc(oc)) + '</p>') + (oc.par ? [oc.ori, oc.loc] : [oc]).map(function(q){ return '<p class="en-dito"><b>OC ' + h(q.x.n) + '</b> · ' + h(String(q.x.txt || "").trim() || "sem texto") + '</p>'; }).join("") + (oc.r.oq === "nao" ? '<p class="en-sub">Motivo: ' + h(motivoTxt(oc.r)) + '</p>' : complTxt(oc.r, oc.x) ? '<p class="en-sub">' + h(complTxt(oc.r, oc.x)) + '</p>' : "")
         : '<div class="en-onde-m"><div class="en-mapa" data-mapa="peca" data-cor="ok" data-id="' + h(y.id) + '"></div></div><p class="en-cod-l">' + h(y.sub) + '</p>' + (y.q > 1 ? selo(y.q + " peças neste ponto", true) + " " : "") + y.gs.map(function(g, j){ return '<button type="button" class="en-chip" data-vg="' + j + '">Foto no ' + h(g.tit) + ' · ' + g.ps.length + ' peças ›</button>'; }).join(""))
       + ped.map(function(p){ return '<div class="en-falta"><b>Em correção</b> · ' + h(p.motivo + ": " + p.txt) + '<br>' + h(p.por + " · " + quando(p.em)) + '</div>'; }).join("") + (hist ? '<details class="en-grp"><summary>O que mudou aqui</summary>' + hist + '</details>' : "")
       + '<details class="en-grp" id="en-corrigir"><summary>Corrigir este item</summary><div id="en-f"></div><div id="en-cf"></div></details></div></div>'; },
@@ -1313,7 +1460,7 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
   /* ---- tirar foto: na hora, por qualquer ADM; a única que prova uma peça (ou uma extra) não sai sozinha ---- */
   function ficariaSem(f){
     if(!f) return []; var k = contas(E.obra), c, t;
-    if(f.alvo === "oc" || /^oc-/.test(f.peca || "")){ c = k.ocs.filter(function(y){ return y.id === f.peca; })[0]; t = c && (c.junto || c); return t && exigeFoto(t) && t.fotos.length + (t.par ? t.par.fotos.length : 0) < 2 ? [nomeOc(t)] : []; }
+    if(f.alvo === "oc" || /^oc-/.test(f.peca || "")){ c = k.ocs.filter(function(y){ return y.id === f.peca; })[0]; t = c && (c.junto || c); return t && exigeFoto(t) && (t.fotos.length + (t.par ? t.par.fotos.length : 0) < 2 || s2SemFoto(t.r, t.fotos.length - 1)) ? [nomeOc(t)] : []; }
     return f.alvo !== "fim" ? [] : pecasF(f).filter(function(id){ return k.conc.indexOf(id) >= 0 && fotosDe(id, "fim").length < 2; });
   }
   function tirarFoto(seq, i, x){
@@ -1354,16 +1501,16 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
   /* ---- ocorrência: na hora, por qualquer ADM ---- */
   function mudarOc(id, f, msg){
     if(semBase()) return; var o = E.obra, c = contas(o).ocs.filter(function(y){ return y.id === id; })[0], nm = nomeOc(c), t = copia(c.r); f(t); var n = c.fotos.length + (t.par ? fotosDe(t.par).length : 0);
-    if(ehFeito(t) && t.destino === "entra" && t.extra === true && !n) return falha("Peça extra precisa de foto, e esta ocorrência não tem.", 4500);
+    if(ehFeito(t) && t.destino === "entra" && (t.extra === true || t.qx === true) && !n) return falha("Peça extra precisa de foto, e esta ocorrência não tem.", 4500);
     gravarAdm(o, function(s, A){ var r = s.oc[id] = s.oc[id] || {}, antes = copia(r); f(r); if(respCh(r) === respCh(antes)) throw new Error("Outro ADM já fez esta mudança");
       r.confere = A.por; A.mex[id] = nm;
       /* par desfeito: a outra ocorrência não pode ficar sem resposta e sumir; vai para Fora do relatório, à vista */
       var q = antes.par; if(q && q !== r.par && !completa(s.oc[q]) && (E.vis.oc || {})[q] && !E.vis.oc[q].apagada){ var nq = "OC " + ((E.vis.oc || {})[q] || {}).n; s.oc[q] = Object.assign(deixarFora(s.oc[q]), { confere: A.por }); A.mex[q] = nq; A.hist.unshift({ op: { k: "oc:" + q, v: { r: copia(s.oc[q]), nm: nq } }, em: A.em, por: A.por, item: nq, de: "Junto com outra ocorrência", para: respTxt(s.oc[q]), tipo: "muda" }); }
-      A.hist.unshift({ op: { k: "oc:" + id, v: { r: copia(r), nm: nm } }, em: A.em, por: A.por, item: nm, de: respTxt(antes), para: respTxt(r), tipo: antes.extra === "?" && antes.destino === "entra" && r.destino === "entra" ? "class" : "muda" }); }, msg);
+      A.hist.unshift({ op: { k: "oc:" + id, v: { r: copia(r), nm: nm } }, em: A.em, por: A.por, item: nm, de: respTxt(antes), para: respTxt(r), tipo: (antes.extra === "?" || antes.qx === "?" || (antes.s2 || {}).x === "?") && antes.destino === "entra" && r.destino === "entra" ? "class" : "muda" }); }, msg);
   }
   /* "não foi feita" leva o motivo ao relatório; desfeito, a ocorrência volta ao destino que tinha */
   function responderPeca(r, peca, sim, leva){
-    var ja = negada(r), antes = ja ? r.pecaFeita.antes : r.destino; if(sim){ if(ja) r.destino = antes || oqDe(r)[3]; r.pecaFeita = { peca: peca, ok: true }; return; }
+    var ja = negada(r), antes = ja ? r.pecaFeita.antes : r.destino; if(sim){ if(r.oq === "nao"){ limpa8(r); r.oq = "outro"; antes = "fora"; } if(ja) r.destino = antes || oqDe(r)[3]; r.pecaFeita = { peca: peca, ok: true }; return; }
     r.pecaFeita = { peca: peca, ok: false, antes: antes }; if(leva) r.destino = "entra";
   }
   /* a peça pode estar negada em mais de uma ocorrência: muda em todas, num registro só */
@@ -1382,19 +1529,20 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
   }
   /* incluir o que ficou de fora: sempre pergunta o que aconteceu; vem marcado só o que já tinha sido respondido como feito */
   function incluir(c, F){
-    if(semBase()) return; var r = c.r, nm = nomeOc(c); F = F || { oq: ehFeito(r) || r.oq === "canib" ? r.oq : "", extra: r.extra, peca: r.peca, par: r.par && (E.vis.oc || {})[r.par] && !E.vis.oc[r.par].apagada ? r.par : undefined, onde: r.localTxt || "" };
+    if(semBase()) return; var r = c.r, nm = nomeOc(c); F = F || { oq: ehFeito(r) || r.oq === "canib" || r.oq === "nao" ? r.oq : "", mot: (r.mot || []).slice(), motTxt: r.motTxt || "", extra: r.extra, peca: r.peca, par: r.par && (E.vis.oc || {})[r.par] && !E.vis.oc[r.par].apagada ? r.par : undefined, onde: r.localTxt || "" };
     var bot = function(a, v, on, tit){ return '<button type="button" data-' + a + '="' + v + '" class="' + (on ? "on" : "") + '"><b>' + tit + '</b></button>'; }, nFotos = c.fotos.length + (c.par ? c.par.fotos.length : 0);
     janela("Incluir " + nm, function(){ return '<p class="en-sub">' + h(ondeTxt(c.ori)) + '</p>' + (c.par ? [c.ori, c.loc] : [c]).map(function(q){ return '<p class="en-dito"><b>' + (c.par ? "OC " + h(q.x.n) : "Líder") + '</b> · ' + h(String(q.x.txt || "").trim() || "sem texto") + '</p>'; }).join("") + (c.par ? [c.ori, c.loc] : [c]).map(fotosOc).join("") + '<div id="en-f"></div>'; });
     var liga = function(){ var cx = $e("en-f"), ex = ehFeito(F) && F.extra === true && !nFotos && !(F.par && fotosDe(F.par).length);
       cx.innerHTML = '<h3>O que aconteceu?</h3><div class="en-oq">' + opcoes(c).filter(function(q){ return q[0] !== "visto"; }).map(function(q){ return bot("fq", q[0], F.oq === q[0], q[0] === "outro" ? "Só um aviso" : q[1]); }).join("") + '</div>'
         + (F.oq === "feitoem" ? '<h3>Onde foi feito?</h3><div class="en-linha en-f-onde">' + (F.peca || F.par ? '<b>' + h(localTxt({ oq: "feitoem", peca: F.peca, par: F.par })) + '</b>' : '<input id="en-f-onde" class="en-campo" aria-label="Onde foi feito" placeholder="Ex.: rua 12, nível 2" value="' + h(F.onde) + '">') + '<button type="button" class="en-bt sec" id="en-f-planta">' + (F.peca || F.par ? "Trocar" : "Escolher na planta") + '</button></div>' : "")
-        + (ehFeito(F) ? '<h3>Essa peça é do projeto?</h3><div class="en-oq en-dois2">' + bot("fx", "0", F.extra === false, "Do projeto") + bot("fx", "1", F.extra === true, "Extra") + '</div>' : "") + (ex ? '<div class="en-falta">Peça extra precisa de foto. Esta ocorrência não tem, então continua fora do relatório.</div>' : "") + '<button type="button" class="en-bt' + (ex ? " espera" : "") + '" data-ac="entra">Incluir no relatório</button>';
+        + (ehFeito(F) ? '<h3>Essa peça é do projeto?</h3><div class="en-oq en-dois2">' + bot("fx", "0", F.extra === false, "Do projeto") + bot("fx", "1", F.extra === true, "Extra") + '</div>' : "") + (F.oq === "nao" ? '<h3>Por que não foi feito?</h3>' + motivosH("adm", F) : "") + (ex ? '<div class="en-falta">Peça extra precisa de foto. Esta ocorrência não tem, então continua fora do relatório.</div>' : "") + '<button type="button" class="en-bt' + (ex ? " espera" : "") + '" data-ac="entra">Incluir no relatório</button>';
+      cx.querySelectorAll("[data-mv]").forEach(function(b){ b.onclick = function(){ alternaMot(F, b.getAttribute("data-mv")); liga(); }; }); cx.querySelectorAll("[data-mt]").forEach(function(b){ b.oninput = function(){ F.motTxt = b.value; }; });
       var on = $e("en-f-onde"); if(on) on.oninput = function(){ F.onde = on.value; };
       if($e("en-f-planta")) $e("en-f-planta").onclick = function(){ var de_novo = function(){ incluir(contas(E.obra).ocs.filter(function(y){ return y.id === c.id; })[0], F); }; E.areaEsc = null; abrirLocal(c, 0, function(peca, txt, par){ F.peca = peca || undefined; F.par = par || undefined; F.onde = txt || ""; de_novo(); }, de_novo); };
       cx.querySelectorAll("[data-fq]").forEach(function(b){ b.onclick = function(){ F.oq = b.getAttribute("data-fq"); liga(); }; }); cx.querySelectorAll("[data-fx]").forEach(function(b){ b.onclick = function(){ F.extra = b.getAttribute("data-fx") === "1"; liga(); }; });
       cx.querySelector("[data-ac]").onclick = function(){ var lg = F.oq === "feitoem" && (F.peca || F.par || limpo(F.onde));
-        var falta = !F.oq ? "Diga o que aconteceu." : F.oq === "feitoem" && !lg ? "Escreva onde foi feito." : ehFeito(F) && F.extra !== true && F.extra !== false ? "Diga se é do projeto ou extra." : ""; if(falta) return falha(falta);
-        mudarOc(c.id, function(x){ delete x.peca; delete x.localTxt; delete x.par; x.oq = F.oq; x.destino = "entra"; if(ehFeito(F)){ x.extra = F.extra; delete x.pecaFeita; } else delete x.extra; if(F.oq === "feitoem"){ if(F.par) x.par = F.par; else if(F.peca) x.peca = F.peca; else x.localTxt = limpo(F.onde); } }, "Ocorrência incluída no relatório."); }; };
+        var falta = !F.oq ? "Diga o que aconteceu." : F.oq === "feitoem" && !lg ? "Escreva onde foi feito." : ehFeito(F) && F.extra !== true && F.extra !== false ? "Diga se é do projeto ou extra." : F.oq === "nao" && !motOk(F) ? "Diga por que não foi feito." : F.oq === "nao" && c.x.peca && contas(E.obra).feitaEm[c.x.peca] ? "A OC " + contas(E.obra).feitaEm[c.x.peca] + " diz que esta peça foi feita. Mude antes a OC " + contas(E.obra).feitaEm[c.x.peca] + "." : ""; if(falta) return falha(falta);
+        mudarOc(c.id, function(x){ delete x.peca; delete x.localTxt; delete x.par; if(x.oq !== F.oq || F.oq === "nao"){ if(x.oq === "nao") delete x.pecaFeita; limpa8(x); } x.oq = F.oq; x.destino = "entra"; if(F.oq === "nao"){ x.mot = F.mot.slice(); if(limpo(F.motTxt)) x.motTxt = limpo(F.motTxt); if(c.x.peca) x.pecaFeita = { peca: c.x.peca, ok: false, antes: "fora", por: "adm" }; } if(ehFeito(F)){ x.extra = F.extra; delete x.pecaFeita; } else delete x.extra; if(F.oq === "feitoem"){ if(F.par) x.par = F.par; else if(F.peca) x.peca = F.peca; else x.localTxt = limpo(F.onde); } }, "Ocorrência incluída no relatório."); }; };
     liga();
   }
   function abrirOc(c){ if(c.r.destino === "fora") return incluir(c); var l = E.ocsTela || [c], i = l.map(function(y){ return y.id; }).indexOf(c.id); if(i < 0){ l = [c]; i = 0; } ver(l.map(yOc), i, null, 0); }
@@ -1438,7 +1586,8 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
     ligar(o, k);
   }
   function ir(passo){ E.folga = 0; E.envio = null; E.passo = passo; E.ponto = false; pintar(); $e("entrega-corpo").scrollTop = 0; }
-  function irPara(id){ if(/^oc-/.test(id)){ E.oc = id.replace(/^oc-/, ""); ir(1); } else ir(0); }
+  function danoDepois(c){ var m = (E.vis.reg || {})[c.x.peca], f = m && String(m.fim || "").slice(0, 10); if(c.r.oq !== "visto" && !/dan(o|ific)|amass|bat(eu|eram|id)|quebr|tort|entort/i.test(c.x.txt || "")) return false; return !!f && String(c.x.dia || c.x.criada || "").slice(0, 10) >= f; }
+  function irPara(id){ if(id === "en-b-pend") return ir(2); if(/^lote-/.test(id)){ E.oc = id; ir(1); return; } if(/^oc-/.test(id)){ E.oc = id.replace(/^oc-/, ""); ir(1); } else ir(0); }
   function ligarMinis(raiz, de){
     raiz.querySelectorAll("[data-mini]").forEach(function(m){ var i = +m.getAttribute("data-mini"), x = E.minis[i]; if(i < de || !x || !x.f.blob) return; var u = URL.createObjectURL(x.f.blob); URLS.push(u); m.querySelector("img").src = u;
       m.onclick = function(){ if(E.aba === "adm" && x.f.nome && verFoto(x.f.nome)) return; $e("foto-grande-img").src = u; $e("foto-grande-txt").textContent = x.rot + (x.f.quando ? " · " + dataHora(x.f.quando) : ""); $e("foto-grande").hidden = false; }; });
@@ -1472,9 +1621,12 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
     todos("[data-com-foto]", function(x){ x.onclick = function(){ mudar(function(s){ if(s.semFoto) delete s.semFoto[x.getAttribute("data-com-foto")]; }); }; });
     todos("[data-feita]", function(x){ x.onclick = function(){ var q = k.naoFeitas.filter(function(y){ return y.id === x.getAttribute("data-feita"); })[0]; if(q) contarFeita(q, true); }; });
     todos("[data-pf]", function(x){ x.onclick = function(){ var sim = x.getAttribute("data-pf") === "1", c = contas(o).ocs.filter(function(y){ return y.id === E.oc; })[0];
+      var cn = sim && contas(o).ocs.filter(function(y){ return y.id !== c.id && y.r.oq === "nao" && y.x.peca === c.x.peca; })[0]; if(cn){ falha("A OC " + cn.x.n + " diz que esta peça não foi feita. Mude antes a OC " + cn.x.n + ".", 5000); return; }
       aviso(null);
       /* a resposta é da PEÇA: vale igual nas outras ocorrências ligadas a ela. "Não" leva o motivo ao relatório; o líder pode desmarcar */
-      mudar(function(s){ contas(o).ocs.forEach(function(y){ if(y.perg && y.x.peca === c.x.peca) responderPeca(s.oc[y.id], c.x.peca, sim, y.id === c.id); }); }); }; });
+      mudar(function(s){ contas(o).ocs.forEach(function(y){ if(y.perg && y.x.peca === c.x.peca) responderPeca(s.oc[y.id], c.x.peca, sim, y.id === c.id); });
+        /* 28/12: dano numa peça que já estava pronta interessa ao cliente: entra como aviso, e o líder pode desmarcar */
+        if(sim && danoDepois(c)) s.oc[c.id].destino = "entra"; }); }; });
     todos("[data-abrir]", function(f){ f.onclick = function(){ abrirNaPlanta(f.getAttribute("data-abrir"), f.getAttribute("data-id")); }; });
     if((b = $e("en-falta"))) b.onchange = function(){ E.aberto = $e("en-falta").value; repintar(); };
     if((b = $e("en-enviar"))) b.onclick = enviarAgora;
@@ -1485,11 +1637,30 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
     todos("[data-ponto]", function(x){ x.onclick = function(){ E.ponto = !E.ponto; repintar(); }; });
     todos("[data-q]", function(x){ x.onclick = function(){
       var q = x.getAttribute("data-q"), c = contas(o).ocs.filter(function(y){ return y.id === E.oc; })[0];
-      var troca = function(){ daOc(function(r){ if(r.oq !== q){ E.areaEsc = null; delete r.extra; delete r.peca; delete r.localTxt; delete r.par; delete r.pecaFeita; r.oq = q; r.destino = oqDe(r)[3]; } }); if(q === "feitoem" && !localTxt(estado(o).oc[E.oc])) local(); };
+      var troca = function(){ daOc(function(r){ if(r.oq !== q){ E.areaEsc = null; delete r.extra; delete r.peca; delete r.localTxt; delete r.par; delete r.pecaFeita; limpa8(r); r.oq = q; r.destino = oqDe(r)[3]; if(q === "nao" && c.x.peca) r.pecaFeita = { peca: c.x.peca, ok: false, antes: "entra" }; } });
+        /* a resposta é da PEÇA: quem mais fala dela não pode continuar perguntando se foi feita */
+        if(q === "nao" && c.x.peca) mudar(function(s){ contas(o).ocs.forEach(function(y){ if(y.id !== c.id && y.perg && y.x.peca === c.x.peca) responderPeca(s.oc[y.id], c.x.peca, false, false); }); }); if(q === "feitoem" && !localTxt(estado(o).oc[E.oc])) local(); };
       if(c.par && q !== "feitoem") pergunta("Separar as ocorrências?", "Para mudar a resposta, a OC " + c.par.x.n + " deixa de ir junto com a OC " + c.x.n + ". Fotos e textos não mudam.", "Separar e mudar", "Cancelar").then(function(sim){ if(sim) troca(); });
       else troca(); }; });
-    todos("[data-x]", function(x){ x.onclick = function(){ daOc(function(r){ var v = x.getAttribute("data-x"); r.extra = v === "?" ? "?" : v === "1"; }); }; });
-    todos("[data-adm-x]", function(x){ x.onclick = function(){ var v = x.getAttribute("data-adm-x") === "1"; mudarOc(x.getAttribute("data-id"), function(r){ r.extra = v; }, "Classificação salva."); }; });
+    todos("[data-x]", function(x){ x.onclick = function(){ daOc(function(r){ var v = x.getAttribute("data-x"); r.extra = v === "?" ? "?" : v === "1"; delete r.qx; }); }; });
+    todos("[data-mv]", function(x){ x.onclick = function(){ mudar(function(s){ alternaMot(alvoMot(s, x.getAttribute("data-al")), x.getAttribute("data-mv")); }); }; });
+    todos("[data-mt]", function(x){ x.oninput = function(){ var v = x.value; mudar(function(s){ alvoMot(s, x.getAttribute("data-mt")).motTxt = v; }, true); }; });
+    todos("[data-pt]", function(x){ x.oninput = function(){ var v = x.value; mudar(function(s){ var r = s.oc[E.oc]; (x.getAttribute("data-pt") === "sp" ? r.s2 : r.vg).pt = v; }, true); }; });
+    todos("[data-va]", function(x){ x.onclick = function(){ daOc(function(r){ (r.vg = r.vg || {}).a = x.getAttribute("data-va"); }); }; });
+    todos("[data-vp]", function(x){ x.onclick = function(){ daOc(function(r){ (r.vg = r.vg || {}).p = x.getAttribute("data-vp"); }); }; });
+    todos("[data-qt]", function(x){ x.onclick = function(){ var d = +x.getAttribute("data-qt"), y = (E.vis.oc || {})[E.oc]; daOc(function(r){ var b = baseQ(y, r); r.qt = Math.min(99, Math.max(b, (r.qt || b) + d)); if(r.qt <= b) delete r.qx; }); }; });
+    todos("[data-qx]", function(x){ x.onclick = function(){ daOc(function(r){ var v = x.getAttribute("data-qx"); r.qx = v === "?" ? "?" : v === "1"; }); }; });
+    todos("[data-s2]", function(x){ x.onclick = function(){ daOc(function(r){ if(x.getAttribute("data-s2") === "abrir") r.s2 = {}; else delete r.s2; }); }; });
+    todos("[data-sp]", function(x){ x.onclick = function(){ daOc(function(r){ r.s2.p = x.getAttribute("data-sp"); }); }; });
+    todos("[data-sx]", function(x){ x.onclick = function(){ daOc(function(r){ var v = x.getAttribute("data-sx"), t = r.s2; if(v === "n"){ t.nao = true; delete t.x; delete t.usa; delete t.nf; } else { delete t.nao; delete t.mot; delete t.motTxt; t.x = v === "?" ? "?" : v === "1"; } }); }; });
+    todos("[data-sf]", function(x){ x.onclick = function(){ var nova = x.getAttribute("data-sf") === "nova", id = E.oc, n = fotosDe(id).length; daOc(function(r){ if(nova){ delete r.s2.usa; r.s2.nf = n; } else { r.s2.usa = true; delete r.s2.nf; } }); if(nova) pedirFoto("oc", id, true); }; });
+    todos("[data-lote-ver]", function(x){ x.onclick = function(){ verLote(contas(o), x.getAttribute("data-lote-ver")); }; });
+    todos("[data-lote-x]", function(x){ x.onclick = function(){ var v = x.getAttribute("data-lote-x"), L = contas(o).lotes.filter(function(q){ return "lote-" + q.k === E.oc; })[0]; if(!L) return;
+      mudar(function(s){ L.cs.forEach(function(c){ if(v === "") delete s.oc[c.id]; else s.oc[c.id] = { oq: "feito", destino: "entra", extra: v === "1", lote: L.k }; }); }); }; });
+    todos("[data-separa]", function(x){ x.onclick = function(){ mudar(function(s){ (s.pdtS = s.pdtS || {})[x.getAttribute("data-separa")] = 1; }); }; });
+    todos("[data-junta]", function(x){ x.onclick = function(){ mudar(function(s){ var id = x.getAttribute("data-junta"); delete s.pdtS[id]; if(s.pdt) delete s.pdt[id]; }); }; });
+    todos("[data-mesmo]", function(x){ x.onclick = function(){ mudar(function(s){ var m = s.pdt[x.getAttribute("data-mesmo")]; contas(o).grupos.forEach(function(g){ if(!g.ok) s.pdt[g.k] = copia(m); }); }); }; });
+    todos("[data-adm-x]", function(x){ x.onclick = function(){ var v = x.getAttribute("data-adm-x") === "1"; var pt = x.getAttribute("data-parte"); mudarOc(x.getAttribute("data-id"), function(r){ if(pt === "s2") r.s2.x = v; else r[pt || "extra"] = v; }, "Classificação salva."); }; });
     if((b = $e("en-obras"))) b.onclick = function(){ if(E.ocupado) return; fechar(); $e("b-trocar").onclick(); };
     if((b = $e("en-tentar"))) b.onclick = function(){ finalizarObra(o); };
     if((b = $e("en-incluir"))) b.onchange = function(){ var v = this.checked; daOc(function(r){ r.destino = v ? "entra" : "fora"; }); };
@@ -1503,11 +1674,12 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
     if((b = $e("en-ir-par"))) b.onclick = function(){ E.oc = $e("en-ir-par").getAttribute("data-id"); E.ponto = false; repintar(); };
     todos("[data-local]", function(x){ x.onclick = local; });
     if((b = $e("en-avancar"))) b.onclick = function(){
-      var l = contas(o).ocs, i = l.map(function(c){ return c.id; }).indexOf(E.oc), c = l[i];
-      if(!c.revisada || c.precisaFoto){ aviso(c.precisaFoto ? "Tire a foto da peça para avançar." : !c.r.oq ? "Escolha o que aconteceu." : c.conf ? "A OC " + c.conf + " diz que esta peça foi feita. Se não foi, mude antes a resposta da OC " + c.conf + "." : c.perg && !c.r.pecaFeita ? "Diga se esta peça foi feita." : c.r.oq === "feitoem" && !localTxt(c.r) ? "Indique onde foi feito." : "Diga se a peça é do projeto ou extra.", "erro"); avisoSome(3500); return; }
-      var prox = l.slice(i + 1).concat(l.slice(0, i)).filter(function(y){ return !y.revisada || y.precisaFoto; })[0];
+      var kA = contas(o), l = itensOc(kA), i = l.map(function(q){ return q.id; }).indexOf(E.oc), it = l[i], c = it.c;
+      if(!it.ok){ aviso(it.L ? (it.L.cs.length && !it.L.resp ? "Confirme as fotos antes." : (it.L.m && (it.L.m.mot || []).length ? "Escreva qual foi o motivo." : "Diga por que " + (it.L.faltam === 1 ? "falta 1." : "faltam " + it.L.faltam + "."))) : c.precisaFoto ? (c.fotos.length ? "Falta a foto da outra peça." : "Tire a foto da peça para avançar.") : !c.r.oq ? "Escolha o que aconteceu." : c.conf ? "A OC " + c.conf + " diz que esta peça foi feita. Se não foi, mude antes a resposta da OC " + c.conf + "." : c.perg && !c.r.pecaFeita ? "Diga se esta peça foi feita." : c.r.oq === "feitoem" && !localTxt(c.r) ? "Indique onde foi feito." : (ehFeito(c.r) && c.r.extra === undefined ? "" : falta8(c.x, c.r)) || "Diga se a peça é do projeto ou extra.", "erro"); avisoSome(3500); return; }
+      var prox = l.slice(i + 1).concat(l.slice(0, i)).filter(function(y){ return !y.ok; })[0];
       if(!prox){ ir(2); return; }
-      /* 22/12 (Gustavo): a tela fica parada nas respostas; quem sobe para reler é o dedo do líder. O 200 garante o texto da próxima à vista. */
+      /* 22/12: a tela fica parada nas respostas; quem sobe para reler é o dedo do líder. O 200 garante o texto da próxima à vista. */
+      if(!$e("en-oque") || prox.L){ E.oc = prox.id; ir(1); return; }
       var y0 = Math.max(200, $e("en-oque").getBoundingClientRect().top);
       E.oc = prox.id; E.ponto = false; E.areaEsc = null; E.folga = 0; pintar();
       box.scrollTop += $e("en-oque").getBoundingClientRect().top - y0;
@@ -1578,7 +1750,7 @@ var ex = ehFeito(c.r) && c.r.extra === true, um = function(y){ return "OC " + y.
     $e("entrega").hidden = false; $e("entrega-corpo").innerHTML = '<p class="en-nota">Lendo o último envio confirmado de ' + h(o.nome) + '…</p>';
     buscarPlanta(o).then(function(html){
       if(!html) throw new Error("planta não abriu (precisa de sinal na primeira vez)");
-      E.html = html; E.pecas0 = E.pecas = jsonDaPlanta(html, "PECAS"); E.ident = Nucleo.identidadeDaPlanta(html);
+      E.html = html; E.pecas0 = E.pecas = jsonDaPlanta(html, "PECAS"); E.obrig = jsonDaPlanta(html, "OBRIG"); if(!Array.isArray(E.obrig)) E.obrig = []; E.ident = Nucleo.identidadeDaPlanta(html);
       if((o.familia && o.familia !== "peca") || !E.pecas || !Object.keys(E.pecas).length) return { achou: false, indisponivel: true };   /* sem lista de peças: módulo, rua/nível, remanejamento, 1.0 */
       return Nucleo.ultimoEnvioConfirmado(o, { listar: listarPasta, baixarInicio: baixarInicio, baixarFaixa: baixarFaixa, identidade: E.ident });
     }).then(function(env){

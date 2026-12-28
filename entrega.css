@@ -1,4 +1,4 @@
-/* ENTREGA 0.4 · só no site de teste. Opção A do Codex (design_0.4/retorno_2), escolhida pelo Gustavo em 22/12/2026.
+/* ENTREGA 0.4 · só no site de teste. Opção A do Codex (design_0.4/retorno_2), escolhida em 22/12/2026.
    Azul #0b1a2b/#0f2238 = navegação; verde #156f35 = ação principal e concluído; âmbar #a65a00/#fff2d8 = falta. */
 #faixa-obra #b-entrega{background:#1a8a3c;color:#fff;border-color:#1a8a3c;font-weight:800}
 /* camada 9: abaixo do aviso (10), da galeria (12), da foto grande (13) e da confirmação (20) do app */
@@ -156,7 +156,7 @@
 .en-etapas>article,.en-folha{padding:20px}}
 @media(max-width:640px){.en-abas{grid-template-columns:1fr 1fr}.en-dois-l{grid-template-columns:1fr}.en-flecha{transform:rotate(90deg);width:44px;justify-self:center}.en-sug{flex-wrap:wrap}.en-onde{grid-template-columns:1fr}.en-etapas>nav{grid-template-columns:1fr 1fr!important}.en-topo label{font-size:0;gap:0}.en-oq,.en-tres{grid-template-columns:1fr}.en-etapas>article,.en-folha{padding:16px}}
 
-/* 23/12: ADM (Gustavo, Ighor e Darlan) com as telas do Retorno 5 do Codex */
+/* 23/12: ADM com as telas do Retorno 5 do Codex */
 #entrega .en-acoes{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
 .en-cinco>article{padding:22px}
 .en-etapas>nav svg{flex:none;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -229,3 +229,24 @@ body:has(#entrega:not([hidden]) #entrega-corpo.en-larga) #aviso{top:auto;bottom:
 #entrega-corpo .en-just .en-oc-n{font-size:14px;margin-bottom:6px}.en-n4{grid-template-columns:repeat(4,1fr)}.en-info .en-lista{margin:8px 0 0}.en-falta .en-bt{flex:none}
 @media(max-width:970px){#entrega .en-etapas>nav button+button{border-top:0;border-left:1px solid #3a536c}#entrega .en-etapas>nav button.on,#entrega .en-etapas>nav button.on+button{border-left-color:transparent}}
 @media(max-width:640px){.en-n4{grid-template-columns:1fr 1fr}}
+/* 28/12, Retorno 8 do Codex: motivo, quantidade, outro serviço e obrigatórias iguais */
+#entrega .en-oq button:disabled,#entrega .en-bt:disabled{opacity:.45;cursor:default}
+#entrega .en-oq.en-mots:not(.en-dois):not(.en-tres) button:nth-child(5){grid-column:auto}
+#entrega .en-oq.en-mots button:last-child:nth-child(odd){grid-column:1/-1}
+.en-n3{grid-template-columns:repeat(3,1fr)!important}
+#entrega .en-n3 .en-am{background:#fff2d8}
+#entrega .en-n3 .en-am strong,#entrega .en-n3 .en-am span{color:#784600}
+.en-qtd .en-linha{margin:0 0 14px}
+#entrega .en-qtd .en-bt{width:56px;font-size:24px;padding:0}
+.en-qtd strong{font-size:24px;min-width:44px;text-align:center}
+.en-s2{border-left:4px solid #2f6099;padding:4px 0 0 16px;margin:14px 0}
+.en-mais8{margin:0 0 6px}
+.en-n3+progress+.en-linha{margin-bottom:16px}
+.en-grupo{border:1px solid #cedae6;border-radius:12px;padding:14px 16px;margin:0 0 12px}
+.en-grupo.ok{border-color:#9bd0ac}
+.en-grupo>.en-linha{min-height:50px;margin-bottom:6px}
+.en-grupo .en-grp{margin-top:0}
+#en-b-pend{border-bottom:1px solid #d7e0ea;margin-bottom:22px;padding-bottom:10px}
+.en-lote-f{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px}
+.en-lote-f .en-link{font-size:14px!important;padding:4px 0!important;text-align:left}
+#entrega .en-mot-l{margin:0 0 14px;overflow-wrap:anywhere}
